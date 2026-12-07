@@ -3,6 +3,11 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
+    "infra:compose": "docker compose --env-file .env -f infra/compose.dev.yaml",
+    "infra:up": "pnpm infra:compose up -d --wait postgres redis kafka && pnpm infra:compose run --rm -T kafka-init < infra/kafka/init-topics.sh",
+    "infra:down": "pnpm infra:compose down",
+    "dev:api": "pnpm --filter @support-desk/api run start:dev",
+    "dev:worker": "pnpm --filter @support-desk/worker run start:dev",
     "lint:commits": "commitlint"
   },
   "repository": {
