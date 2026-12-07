@@ -2,7 +2,9 @@
   "name": "support-desk-ai",
   "version": "1.0.0",
   "description": "",
-  "scripts": {},
+  "scripts": {
+    "lint:commits": "commitlint"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Alexandroff1997/support-desk-ai.git"
@@ -18,5 +20,9 @@
   "packageManager": "pnpm@12.26.0",
   "engines": {
     "node": "26.x"
+  },
+  "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0"
   }
 }
