@@ -2,6 +2,7 @@ import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import type { AppConfig } from '../../config/env.schema';
+import { createDataSourceOptions } from './data-source.options';
 
 @Injectable()
 export class PgService implements OnApplicationShutdown {
@@ -13,12 +14,9 @@ export class PgService implements OnApplicationShutdown {
     const url = config.get('DATABASE_URL', { infer: true });
     if (url) {
       this.dataSource = new DataSource({
-        type: 'postgres',
-        url,
+        ...createDataSourceOptions(url),
         connectTimeoutMS: 1000,
         extra: { query_timeout: 1000 },
-        synchronize: false,
-        installExtensions: false,
         poolErrorHandler: () => {
           this.logger.warn('Idle PostgreSQL connection failed');
         },
