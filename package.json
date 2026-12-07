@@ -6,6 +6,8 @@
     "infra:compose": "docker compose --env-file .env -f infra/compose.dev.yaml",
     "infra:up": "pnpm infra:compose up -d --wait postgres redis kafka && pnpm infra:compose run --rm -T kafka-init < infra/kafka/init-topics.sh",
     "infra:down": "pnpm infra:compose down",
+    "db:bootstrap": "pnpm infra:compose exec -T postgres sh -ec ': \"${SUPPORT_RUNTIME_PASSWORD:?}\" \"${SUPPORT_MIGRATOR_PASSWORD:?}\" \"${AI_RUNTIME_PASSWORD:?}\" \"${AI_MIGRATOR_PASSWORD:?}\"; exec psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -f -' < infra/postgres/bootstrap.sql",
+    "migrate": "pnpm --filter @support-desk/api --filter @support-desk/worker run build && pnpm --filter @support-desk/api run migrate && pnpm --filter @support-desk/worker run migrate",
     "dev:api": "pnpm --filter @support-desk/api run start:dev",
     "dev:worker": "pnpm --filter @support-desk/worker run start:dev",
     "lint:commits": "commitlint"
