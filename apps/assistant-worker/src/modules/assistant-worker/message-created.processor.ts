@@ -63,7 +63,7 @@ export class MessageCreatedProcessor {
         [topic, partition, offset, event.eventId],
       );
 
-      if (insertedInbox.length === 0) {
+      if (insertedInbox.length === 0 || event.payload.authorRole !== 'customer') {
         return;
       }
 

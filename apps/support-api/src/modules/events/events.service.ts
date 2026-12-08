@@ -9,6 +9,7 @@ import { ConfigService } from '@nestjs/config';
 import {
   kafkaDraftReadySchema,
   kafkaTopics,
+  type DraftCitation,
   type Draft,
 } from '@support-desk/contracts';
 import { Kafka, Partitioners, type Consumer, type Producer } from 'kafkajs';
@@ -29,6 +30,7 @@ interface TicketDraftRow {
   sourceMessageId: string;
   text: string;
   createdAt: Date | string;
+  citations: DraftCitation[] | null;
 }
 
 const relayLockKey = '754901123';
@@ -111,7 +113,8 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!tickets[0]) throw new NotFoundException();
     const rows = await db.query<TicketDraftRow[]>(
       `SELECT d.id, d.ticket_id AS "ticketId",
-              d.source_message_id AS "sourceMessageId", d.text, d.created_at AS "createdAt"
+              d.source_message_id AS "sourceMessageId", d.text,
+              d.created_at AS "createdAt", d.citations
          FROM support.tickets t
          JOIN support.ticket_drafts d ON d.ticket_id = t.id
          JOIN support.messages m ON m.id = d.source_message_id
@@ -129,6 +132,7 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
             sourceMessageId: row.sourceMessageId,
             text: row.text,
             createdAt: new Date(row.createdAt).toISOString(),
+            ...(row.citations ? { citations: row.citations } : {}),
           }
         : null,
     };
@@ -349,18 +353,20 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
 
       const rows = await manager.query<TicketDraftRow[]>(
         `INSERT INTO support.ticket_drafts AS existing
-           (ticket_id, id, source_message_id, text, occurred_at, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6)
+           (ticket_id, id, source_message_id, text, occurred_at, created_at, citations)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
          ON CONFLICT (ticket_id) DO UPDATE SET
            id = EXCLUDED.id,
            source_message_id = EXCLUDED.source_message_id,
            text = EXCLUDED.text,
            occurred_at = EXCLUDED.occurred_at,
-           created_at = EXCLUDED.created_at
+           created_at = EXCLUDED.created_at,
+           citations = EXCLUDED.citations
          WHERE existing.source_message_id <> EXCLUDED.source_message_id
             OR EXCLUDED.occurred_at > existing.occurred_at
          RETURNING id, ticket_id AS "ticketId",
-                   source_message_id AS "sourceMessageId", text, created_at AS "createdAt"`,
+                   source_message_id AS "sourceMessageId", text,
+                   created_at AS "createdAt", citations`,
         [
           event.ticketId,
           event.payload.id,
@@ -368,6 +374,7 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
           event.payload.text,
           event.occurredAt,
           event.payload.createdAt,
+          event.payload.citations ? JSON.stringify(event.payload.citations) : null,
         ],
       );
       const row = rows[0];
@@ -378,6 +385,7 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
         sourceMessageId: row.sourceMessageId,
         text: row.text,
         createdAt: new Date(row.createdAt).toISOString(),
+        ...(row.citations ? { citations: row.citations } : {}),
       };
     });
   }

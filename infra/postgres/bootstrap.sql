@@ -31,4 +31,10 @@ REVOKE ALL ON SCHEMA support, ai FROM PUBLIC;
 GRANT USAGE ON SCHEMA support TO support_runtime;
 GRANT USAGE ON SCHEMA ai TO ai_runtime;
 
+CREATE SCHEMA IF NOT EXISTS extensions;
+REVOKE ALL ON SCHEMA extensions FROM PUBLIC;
+CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions;
+ALTER EXTENSION vector SET SCHEMA extensions;
+GRANT USAGE ON SCHEMA extensions TO ai_migrator, ai_runtime;
+
 COMMIT;

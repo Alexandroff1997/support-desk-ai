@@ -21,6 +21,7 @@ const envSchema = z.object({
   API_ALLOWED_ORIGINS: originListSchema.optional(),
   API_COOKIE_SECURE: z.enum(['true', 'false']).optional(),
   KAFKA_BROKERS: z.string().optional(),
+  ASSISTANT_API_TOKEN: z.string().optional(),
   NODE_ENV: z.string().optional(),
 });
 
@@ -40,6 +41,7 @@ export function validateEnv(input: Record<string, unknown>) {
       result.data.KAFKA_BROKERS?.split(',')
         .map((broker) => broker.trim())
         .filter(Boolean) ?? [],
+    ASSISTANT_API_TOKEN: result.data.ASSISTANT_API_TOKEN,
     ALLOWED_ORIGINS:
       result.data.API_ALLOWED_ORIGINS ??
       (production

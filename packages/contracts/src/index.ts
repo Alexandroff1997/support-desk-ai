@@ -203,6 +203,31 @@ export type MessageHistoryResponse = z.infer<
   typeof messageHistoryResponseSchema
 >;
 
+export const draftCitationSchema = z.strictObject({
+  sourceId: z.string().min(1).max(80),
+  title: z.string().min(1).max(160),
+});
+export type DraftCitation = z.infer<typeof draftCitationSchema>;
+
+export const assistantTicketContextSchema = z.strictObject({
+  ticketId: uuidSchema,
+  subject: z.string().min(1).max(160),
+  description: z.string().min(1).max(4000),
+  orderNumber: positiveIntSchema.nullable(),
+  triggerSeq: positiveIntSchema,
+  messages: z.array(messageSchema).min(1).max(30),
+});
+export type AssistantTicketContext = z.infer<typeof assistantTicketContextSchema>;
+
+export const orderToolResultSchema = z.union([
+  z.strictObject({
+    orderNumber: positiveIntSchema,
+    status: z.enum(['processing', 'shipped', 'delivered', 'cancelled']),
+  }),
+  z.strictObject({ code: z.literal('ORDER_NOT_FOUND') }),
+]);
+export type OrderToolResult = z.infer<typeof orderToolResultSchema>;
+
 export const draftSchema = z
   .object({
     id: uuidSchema,
@@ -210,6 +235,7 @@ export const draftSchema = z
     sourceMessageId: uuidSchema,
     text: messageTextSchema,
     createdAt: utcDateTimeSchema,
+    citations: z.array(draftCitationSchema).max(3).optional(),
   })
   .strict();
 export type Draft = z.infer<typeof draftSchema>;
