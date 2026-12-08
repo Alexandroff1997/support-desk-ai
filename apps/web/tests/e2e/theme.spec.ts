@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 function luminance(rgb: string) {
   const channels = rgb.match(/[\d.]+/g)?.map(Number) ?? [];
@@ -24,6 +24,11 @@ function getColors(locator: Locator) {
   });
 }
 
+async function workspacePicker(page: Page) {
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  return page.getByRole('combobox', { name: 'Тема' });
+}
+
 test('the server validates the theme and renders the persisted selection on every page', async ({ page, context, baseURL }) => {
   if (!baseURL) throw new Error('Playwright baseURL is required');
   const hydrationErrors: string[] = [];
@@ -37,13 +42,13 @@ test('the server validates the theme and renders the persisted selection on ever
   expect((await fallback.text()).match(/<html[^>]*>/)?.[0]).toContain('data-theme="system"');
 
   await page.goto('/');
-  await page.getByRole('combobox', { name: 'Тема' }).selectOption('dark');
+  await (await workspacePicker(page)).selectOption('dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const response = await page.request.get('/demo/operator');
   expect((await response.text()).match(/<html[^>]*>/)?.[0]).toContain('data-theme="dark"');
 
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Тема' })).toHaveValue('dark');
+  await expect(await workspacePicker(page)).toHaveValue('dark');
   await page.goto('/missing');
   await expect(page.getByRole('combobox', { name: 'Тема' })).toHaveValue('dark');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 24, 32)');
@@ -53,7 +58,7 @@ test('the server validates the theme and renders the persisted selection on ever
 test('system theme follows OS changes, while an explicit choice takes precedence', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.goto('/');
-  const theme = page.getByRole('combobox', { name: 'Тема' });
+  const theme = await workspacePicker(page);
   await expect(theme).toHaveValue('system');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 24, 32)');
   await page.emulateMedia({ colorScheme: 'light' });
@@ -65,7 +70,7 @@ test('system theme follows OS changes, while an explicit choice takes precedence
   await theme.selectOption('system');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 24, 32)');
   await page.reload();
-  await expect(theme).toHaveValue('system');
+  await expect(await workspacePicker(page)).toHaveValue('system');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 24, 32)');
 });
 
@@ -75,7 +80,7 @@ for (const [theme, canvas, surface] of [
 ]) {
   test(`${theme} controls, messages, focus, and errors have sufficient contrast`, async ({ page }) => {
     await page.goto('/');
-    const picker = page.getByRole('combobox', { name: 'Тема' });
+    const picker = await workspacePicker(page);
     await picker.selectOption(theme);
     await expect(page.locator('body')).toHaveCSS('background-color', canvas);
     await expect(picker).toHaveCSS('background-color', surface);
@@ -83,22 +88,19 @@ for (const [theme, canvas, surface] of [
     expect(contrast(control.color, surface)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(control.borderColor, surface)).toBeGreaterThanOrEqual(3);
 
-    for (const message of await page.getByRole('list', { name: 'История сообщений' }).locator('article > p').all()) {
+    await page.keyboard.press('Escape');
+    const messages = page.getByRole('list', { name: 'История сообщений' }).locator('article p');
+    await expect(messages).toHaveCount(3);
+    for (const message of await messages.all()) {
       const colors = await getColors(message);
       expect(contrast(colors.color, colors.backgroundColor)).toBeGreaterThanOrEqual(4.5);
     }
 
-    const details = page.getByRole('button', { name: 'Детали заявки' });
+    const details = page.getByRole('group', { name: 'Представление диалога' }).getByRole('button', { name: 'Заявка' });
     await page.keyboard.press('Tab');
     await details.focus();
     await expect(details).toHaveCSS('outline-width', '2px');
     expect(contrast((await getColors(details)).outlineColor, surface)).toBeGreaterThanOrEqual(3);
-
-    await details.click();
-    const close = page.getByRole('dialog').getByRole('button', { name: 'Закрыть' });
-    await close.hover();
-    const hovered = await getColors(close);
-    expect(contrast(hovered.color, hovered.backgroundColor)).toBeGreaterThanOrEqual(4.5);
 
     const error = await page.evaluate(() => {
       const probe = document.createElement('span');

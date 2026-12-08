@@ -52,3 +52,11 @@ it('marks the cookie Secure on HTTPS', async () => {
     Object.defineProperty(window, 'location', { configurable: true, value: originalLocation });
   }
 });
+
+it('keeps the selected theme synchronized across navigation controls', async () => {
+  const user = userEvent.setup();
+  render(<><ThemePicker initialTheme="system" /><ThemePicker initialTheme="system" /></>);
+  const [first, second] = screen.getAllByRole('combobox');
+  await user.selectOptions(first, 'dark');
+  expect(second).toHaveValue('dark');
+});

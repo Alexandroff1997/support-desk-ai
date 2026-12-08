@@ -2,21 +2,14 @@ import type { Message } from '@support-desk/contracts';
 import { MessageBubble } from '../../../entities/message/ui/message-bubble';
 import { EmptyState } from '../../../shared/ui/empty-state';
 
-type ChatTimelineProps = {
-  messages: readonly Message[];
-  viewerId?: Message['authorId'];
-};
-
-export function ChatTimeline({ messages, viewerId }: ChatTimelineProps) {
-  if (messages.length === 0) {
-    return <EmptyState title="Сообщений пока нет" />;
-  }
+export function ChatTimeline({ messages }: { messages: readonly Message[] }) {
+  if (!messages.length) return <EmptyState title="Сообщений пока нет" />;
 
   return (
-    <ol role="list" aria-label="История сообщений" className="grid gap-5">
+    <ol role="list" aria-label="История сообщений" className="chat-timeline">
       {messages.map((message) => (
-        <li key={message.id} className="min-w-0">
-          <MessageBubble message={message} outgoing={message.authorId === viewerId} />
+        <li key={message.id} data-message-id={message.id}>
+          <MessageBubble message={message} />
         </li>
       ))}
     </ol>

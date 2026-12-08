@@ -1,123 +1,183 @@
 import { expect, test, type Page } from '@playwright/test';
 
 const operatorChat = '/demo/operator/33333333-3333-4333-8333-333333333333';
+const suggestion = 'Ожидаем доставку 10 декабря.';
 
-async function expectNoHorizontalOverflow(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-    await page.evaluate(() => window.innerWidth),
-  );
+async function expectNoOverflow(page: Page) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 }
 
-for (const width of [320, 390, 768, 1024, 1280, 1440, 1920]) {
-  test(`operator workspace uses the expected columns at ${width}px`, async ({ page }, testInfo) => {
-    await page.setViewportSize({ width, height: width < 768 ? 844 : 900 });
+for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1920]) {
+  test(`conversation fits a ${width}px viewport`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 784 });
     await page.goto(operatorChat);
-
-    const sidebar = page.getByRole('complementary', { name: 'Заявки', includeHidden: true });
-    const assistant = page.getByRole('complementary', { name: 'Помощник', includeHidden: true });
-    const assistantTrigger = page.getByRole('button', { name: 'Помощник', includeHidden: true });
-    const composer = page.getByRole('textbox', { name: 'Сообщение' });
-
     await expect(page.getByRole('heading', { name: 'Где мой заказ?' })).toBeVisible();
-    await expect(composer).toBeInViewport({ ratio: 1 });
-    if (width >= 1440) await expect(sidebar).toBeVisible();
-    else await expect(sidebar).toBeHidden();
-    if (width >= 1024) {
-      await expect(assistant).toBeVisible();
-      await expect(assistantTrigger).toBeHidden();
+    await expect(page.getByRole('article')).toHaveCount(3);
+    await expect(page.getByRole('textbox', { name: 'Сообщение' })).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('button', { name: 'Отправить сообщение' })).toBeInViewport({ ratio: 1 });
+    const switcher = page.getByRole('group', { name: 'Представление диалога' });
+    if (width < 832) {
+      await expect(switcher).toBeHidden();
+      await expect(page.getByRole('button', { name: 'ИИ-черновик' })).toHaveAttribute('aria-expanded', 'false');
     } else {
-      await expect(assistant).toBeHidden();
-      await expect(assistantTrigger).toBeVisible();
+      await expect(switcher).toBeVisible();
+      await expect(page.getByRole('link', { name: 'Как оформить возврат?' })).toBeVisible();
     }
-    await expectNoHorizontalOverflow(page);
-
-    if ([390, 1280, 1920].includes(width)) {
-      for (const theme of ['light', 'dark']) {
-        await page.getByRole('combobox', { name: 'Тема' }).selectOption(theme);
-        await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
-        await page.screenshot({ path: testInfo.outputPath(`${width}-${theme}.png`) });
-      }
-    }
+    await expectNoOverflow(page);
   });
 }
 
-test('customer sidebar appears on tablet and the operator queue switches from cards to a table', async ({ page }) => {
-  await page.setViewportSize({ width: 767, height: 900 });
-  await page.goto('/');
-  const sidebar = page.getByRole('complementary', { name: 'Заявки', includeHidden: true });
-  await expect(sidebar).toBeHidden();
-  await page.setViewportSize({ width: 768, height: 900 });
-  await expect(sidebar).toBeVisible();
-  await expect(page.getByText('Демонстрационный черновик')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: 'Помощник' })).toHaveCount(0);
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('link', { name: 'Режим оператора' }).click();
-  await page.getByRole('link', { name: 'Очередь' }).click();
-  await expect(page.getByRole('heading', { name: 'Очередь' })).toBeVisible();
-  await expect(page.getByRole('table')).toBeHidden();
-  await expect(page.getByRole('link', { name: 'Где мой заказ?' })).toBeVisible();
-  await page.setViewportSize({ width: 768, height: 900 });
-  await expect(page.getByRole('table', { name: 'Заявки' })).toBeVisible();
-  await page.getByRole('link', { name: 'Как оформить возврат?' }).click();
-  await expect(page.getByText('Сообщений пока нет')).toBeVisible();
-  await expectNoHorizontalOverflow(page);
+test('reference views', async ({ page, context, baseURL }, testInfo) => {
+  for (const theme of ['light', 'dark']) {
+    await context.addCookies([{ name: 'theme', value: theme, url: baseURL! }]);
+    for (const device of ['desktop', 'mobile']) {
+      await page.setViewportSize({
+        width: device === 'desktop' ? (theme === 'light' ? 1300 : 1285) : (theme === 'light' ? 420 : 438),
+        height: theme === 'light' ? 784 : 790,
+      });
+      await page.goto(operatorChat);
+      await expect(page.getByText('А в какой день ждать?')).toBeInViewport({ ratio: 1 });
+      await expect(page.getByRole('button', { name: 'Отправить сообщение' })).toBeInViewport({ ratio: 1 });
+      await page.screenshot({ path: testInfo.outputPath(`${device}-${theme}.png`) });
+    }
+  }
 });
 
-test('assistant dialog confines focus and restores it on close or expansion', async ({ page }, testInfo) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+test('ticket details preserve the reply, selecting a different conversation resets it', async ({ page }) => {
   await page.goto(operatorChat);
-  const trigger = page.getByRole('button', { name: 'Помощник' });
-  const dialog = page.getByRole('dialog', { name: 'Помощник' });
-  await trigger.focus();
-  await page.keyboard.press('Enter');
-  await expect(dialog).toBeVisible();
-  await expect(dialog.getByText('Демонстрационный черновик')).toBeVisible();
-  await expect(dialog.getByRole('button', { name: 'Закрыть' })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(dialog.getByRole('button', { name: 'Закрыть' })).toBeFocused();
-  await page.keyboard.press('Shift+Tab');
-  await expect(dialog.getByRole('button', { name: 'Закрыть' })).toBeFocused();
-  await page.screenshot({ path: testInfo.outputPath('assistant-dialog.png') });
+  const field = page.getByRole('textbox', { name: 'Сообщение' });
+  await field.fill('Начало. Конец.');
+  await field.evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(8, 8));
+  await page.getByRole('button', { name: 'Вставить в ответ' }).click();
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(`Начало. ${suggestion}Конец.`);
+  const switcher = page.getByRole('group', { name: 'Представление диалога' });
+  await switcher.getByRole('button', { name: 'Заявка' }).click();
+  await expect(page.getByRole('heading', { name: 'Детали заявки' })).toBeVisible();
+  await expect(page.getByText('В работе')).toBeVisible();
+  await switcher.getByRole('button', { name: 'Диалог' }).click();
+  await expect(field).toHaveValue(`Начало. ${suggestion}Конец.`);
+  await page.getByRole('link', { name: 'Как оформить возврат?' }).click();
+  await expect(page.getByRole('heading', { name: 'Сообщений пока нет' })).toBeVisible();
+  await expect(field).toHaveValue('');
+  await expect(page.getByText(suggestion)).toHaveCount(0);
+  await expect(page.getByText(/Заказ №1042/)).toHaveCount(0);
+});
+
+test('mobile menu, conversation list and assistant work from a direct link', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 784 });
+  await page.goto(operatorChat);
+  const menu = page.getByRole('button', { name: 'Открыть меню' });
+  await menu.click();
   await page.keyboard.press('Escape');
-  await expect(dialog).toBeHidden();
-  await expect(trigger).toBeFocused();
-
-  await trigger.click();
-  await expect(dialog).toBeVisible();
-  await page.setViewportSize({ width: 1024, height: 900 });
-  await expect(dialog).toBeHidden();
-  await expect(page.getByRole('heading', { name: 'Помощник' })).toBeFocused();
+  await expect(menu).toBeFocused();
+  await menu.click();
+  await page.getByRole('button', { name: 'Заявка', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Детали заявки' })).toBeVisible();
+  await page.getByRole('button', { name: 'Вернуться в диалог' }).click();
+  const toggle = page.getByRole('button', { name: 'ИИ-черновик' });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Вставить в ответ' }).click();
+  await expect(page.getByRole('textbox', { name: 'Сообщение' })).toHaveValue(suggestion);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await page.getByRole('link', { name: 'К списку диалогов' }).click();
+  await expect(page.getByRole('heading', { name: 'Очередь' })).toBeVisible();
+  await page.getByRole('link', { name: 'Как оформить возврат?' }).click();
+  await expect(page.getByRole('heading', { name: 'Сообщений пока нет' })).toBeVisible();
 });
 
-test.describe('touch viewport', () => {
-  test.use({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
-
-  test('the same draft field survives theme changes, wider layout, and a short mobile viewport', async ({ page }) => {
-    await page.goto(operatorChat);
-    const composer = page.getByRole('textbox', { name: 'Сообщение' });
-    await composer.fill('Проверяю ожидаемую дату доставки.');
-    const field = await composer.elementHandle();
-    await page.getByRole('combobox', { name: 'Тема' }).selectOption('dark');
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await expect(composer).toHaveValue('Проверяю ожидаемую дату доставки.');
-    expect(await composer.evaluate((element, previous) => element === previous, field)).toBe(true);
-    await page.setViewportSize({ width: 390, height: 450 });
-    await composer.tap();
-    await expect(composer).toBeInViewport({ ratio: 1 });
-    await expect(composer).toHaveValue('Проверяю ожидаемую дату доставки.');
-    await expectNoHorizontalOverflow(page);
-  });
+test('short touch viewport keeps the multiline reply available across resize and theme changes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 784 });
+  await page.goto(operatorChat);
+  const field = page.getByRole('textbox', { name: 'Сообщение' });
+  const reply = 'Длинная строка текста\n'.repeat(12);
+  await field.fill(reply);
+  await page.getByRole('button', { name: 'Открыть меню' }).click();
+  await page.getByRole('combobox', { name: 'Тема' }).selectOption('dark');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: 1280, height: 784 });
+  await expect(field).toHaveValue(reply);
+  await page.setViewportSize({ width: 390, height: 450 });
+  await field.focus();
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expectNoOverflow(page);
 });
 
-test.describe('reflow at a 200% effective scale', () => {
-  test.use({ viewport: { width: 640, height: 450 }, deviceScaleFactor: 2 });
+test('customer view respects assistant access and the queue keeps its table', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.getByText('ИИ-черновик')).toHaveCount(0);
+  await expect(page.getByRole('article').first()).toContainText('Клиент');
+  await page.goto('/demo/operator');
+  await expect(page.getByRole('table', { name: 'Заявки' })).toBeVisible();
+});
 
-  test('the workspace fits a 1280px screen at twice the scale', async ({ page }, testInfo) => {
+test('a reply remains editable after an unavailable send and files stay local', async ({ page }) => {
+  await page.goto(operatorChat);
+  const field = page.getByRole('textbox', { name: 'Сообщение' });
+  const send = page.getByRole('button', { name: 'Отправить сообщение' });
+  await field.fill('  ');
+  await expect(send).toBeDisabled();
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Добавить вложение' }).click();
+  await (await chooser).setFiles({ name: 'order.txt', mimeType: 'text/plain', buffer: Buffer.from('1042') });
+  await expect(page.getByText('order.txt', { exact: false }).first()).toBeVisible();
+  await expect(send).toBeDisabled();
+  await field.fill('Ответ');
+  await field.press('Shift+Enter');
+  await field.press('End');
+  await field.press('Enter');
+  await expect(field).toHaveValue('Ответ\n');
+  await send.dblclick();
+  await expect(page.getByRole('article')).toHaveCount(3);
+  await expect(page.getByRole('status').filter({ hasText: /недоступна/ })).toBeVisible();
+  await expect(field).toHaveValue('Ответ\n');
+});
+
+test('long subjects and unbroken message text wrap within a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 720 });
+  await page.goto(operatorChat);
+  // Stress the real rendered surfaces without adding artificial tickets to the demo queue.
+  const title = page.getByRole('heading', { name: 'Где мой заказ?' });
+  await title.evaluate((element) => { element.textContent = 'Очень длинная тема обращения '.repeat(5); });
+  const message = page.getByRole('article').first().locator('p');
+  await message.evaluate((element) => { element.textContent = 'https://example.com/' + 'x'.repeat(600); });
+  await expectNoOverflow(page);
+  expect(await message.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await page.getByRole('article').last().scrollIntoViewIfNeeded();
+  await expect(page.getByRole('article').last()).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Отправить сообщение' })).toBeInViewport({ ratio: 1 });
+});
+
+test('expanded draft and the last reply remain reachable with the phone keyboard taking space', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 420 });
+  await page.goto(operatorChat);
+  await page.getByRole('button', { name: 'ИИ-черновик' }).click();
+  const field = page.getByRole('textbox', { name: 'Сообщение' });
+  await field.fill('Строка ответа\n'.repeat(10));
+  await expect(field).toBeInViewport({ ratio: 1 });
+  await expect(page.getByRole('button', { name: 'Отправить сообщение' })).toBeInViewport({ ratio: 1 });
+  await page.getByRole('button', { name: 'ИИ-черновик' }).click();
+  await page.setViewportSize({ width: 390, height: 784 });
+  await page.getByRole('article').last().scrollIntoViewIfNeeded();
+  await expect(page.getByRole('article').last()).toBeInViewport({ ratio: 1 });
+});
+
+test.describe('touch keyboard', () => {
+  test.use({ viewport: { width: 390, height: 784 }, isMobile: true, hasTouch: true });
+
+  test('Enter starts a line and choosing a recent dialog restores menu focus', async ({ page }) => {
     await page.goto(operatorChat);
-    await expect(page.getByRole('textbox', { name: 'Сообщение' })).toBeInViewport({ ratio: 1 });
-    await expect(page.getByRole('button', { name: 'Помощник' })).toBeVisible();
-    await expectNoHorizontalOverflow(page);
-    await page.screenshot({ path: testInfo.outputPath('reflow-200-percent.png') });
+    const field = page.getByRole('textbox', { name: 'Сообщение' });
+    await field.fill('Первая строка');
+    await field.press('Enter');
+    await expect(field).toHaveValue('Первая строка\n');
+    const menu = page.getByRole('button', { name: 'Открыть меню' });
+    await menu.tap();
+    await page.getByRole('link', { name: 'Как оформить возврат?' }).tap();
+    await expect(page.getByRole('heading', { name: 'Как оформить возврат?' })).toBeVisible();
+    await expect(menu).toBeFocused();
+    await expect(field).toHaveValue('');
   });
 });

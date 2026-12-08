@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 370 210" fill="none" stroke="#000" stroke-width="1" stroke-linecap="round" stroke-linejoin="round">
+  <defs>
+    <g id="box"><path d="m1 9 17-8 17 8v17l-17 9L1 26Z M1 9l17 9 17-9 M18 18v17 M8 6l16 8"/></g>
+    <g id="mail"><rect x="1" y="2" width="27" height="18" rx="4"/><path d="m3 5 10 7q2 1.5 4 0l9-7"/></g>
+    <g id="chat"><path d="M11 2h10a10 10 0 0 1 0 20H12l-8 4 2-6A10 10 0 0 1 11 2Z"/><path stroke-width="2.4" d="M10 12h.1m5.6 0h.1m5.6 0h.1"/></g>
+    <path id="star" d="m7 1 1.9 3.8 4.2.8-3 3 .6 4.4L7 11l-3.8 2 .7-4.3-3-3 4.2-.8Z"/>
+  </defs>
+  <use href="#star" x="18" y="14"/><use href="#mail" transform="translate(90 27) rotate(-5) scale(.82)"/>
+  <use href="#box" x="177" y="18"/><use href="#star" x="263" y="29"/><use href="#chat" x="314" y="4"/>
+  <use href="#box" transform="translate(34 110) scale(.95)"/><use href="#star" x="119" y="112"/>
+  <use href="#chat" transform="translate(208 97) rotate(-5)"/><use href="#mail" x="318" y="111"/>
+  <use href="#mail" transform="translate(2 179) scale(.76)"/><use href="#star" x="69" y="181"/>
+  <use href="#mail" transform="translate(139 161) rotate(-4)"/><use href="#star" x="248" y="180"/>
+  <use href="#box" transform="translate(318 169) scale(.95)"/>
+  <use href="#star" x="78" y="73"/><use href="#star" transform="translate(243 61) scale(.8)"/>
+  <use href="#star" transform="translate(281 143) scale(.88)"/>
+</svg>
