@@ -1,0 +1,2124 @@
+{
+  "info": {
+    "name": "Support Desk AI · REST",
+    "description": "Локальный сценарий после pnpm migrate и демо-seed. В Collection Runner запусти все папки по порядку с одной итерацией. Запросы передают отдельные cookie sid для четырёх демо-аккаунтов. baseUrl и origin можно задать во вкладке Variables. Каждый прогон создаёт одну заявку и сохраняет её историю в тестовой базе.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001",
+      "type": "string"
+    },
+    {
+      "key": "origin",
+      "value": "http://localhost:3001",
+      "type": "string"
+    },
+    {
+      "key": "demoPassword",
+      "value": "SupportDeskDemo123!",
+      "type": "string"
+    },
+    {
+      "key": "customerEmail",
+      "value": "customer1@example.test",
+      "type": "string"
+    },
+    {
+      "key": "otherCustomerEmail",
+      "value": "customer2@example.test",
+      "type": "string"
+    },
+    {
+      "key": "agentEmail",
+      "value": "agent1@example.test",
+      "type": "string"
+    },
+    {
+      "key": "otherAgentEmail",
+      "value": "agent2@example.test",
+      "type": "string"
+    },
+    {
+      "key": "customerSid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "otherCustomerSid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "otherCustomerId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "agentSid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "agentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "otherAgentSid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "otherAgentId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "ticketId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "categoryId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "orderNumber",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerMessageKey",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerMessageId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "customerSeq",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "agentSeq",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Доступность и сессии",
+      "item": [
+        {
+          "name": "Проверка процесса",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "[\"customerSid\", \"customerId\", \"otherCustomerSid\", \"otherCustomerId\", \"agentSid\", \"agentId\", \"otherAgentSid\", \"otherAgentId\", \"ticketId\", \"categoryId\", \"orderNumber\", \"customerMessageKey\", \"customerMessageId\", \"customerSeq\", \"agentSeq\"].forEach((key) => pm.collectionVariables.unset(key));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Process is live', function () { pm.expect(pm.response.json()).to.eql({ status: 'ok' }); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/health/live",
+            "description": "Начинай сценарий с этого запроса. Он сбрасывает ID и cookie от предыдущего прогона."
+          },
+          "response": []
+        },
+        {
+          "name": "Проверка PostgreSQL",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('PostgreSQL is ready', function () { pm.expect(pm.response.json()).to.eql({ status: 'ok' }); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/health/ready"
+          },
+          "response": []
+        },
+        {
+          "name": "Профиль без сессии",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "if (pm.response.code === 401) {",
+                  "  pm.test('Common error UNAUTHENTICATED', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('UNAUTHENTICATED');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me"
+          },
+          "response": []
+        },
+        {
+          "name": "Запрещённый Origin",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.variables.get('demoPassword');",
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('customerEmail'),",
+                  "  password: password",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) {",
+                  "  pm.test('Common error FORBIDDEN', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('FORBIDDEN');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "https://untrusted.example"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Неверный пароль",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.variables.get('demoPassword');",
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('customerEmail'),",
+                  "  password: password === 'Definitely-wrong-password' ? 'Another-wrong-password' : 'Definitely-wrong-password'",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "if (pm.response.code === 401) {",
+                  "  pm.test('Common error INVALID_CREDENTIALS', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('INVALID_CREDENTIALS');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Вход клиента",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.variables.get('demoPassword');",
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('customerEmail'),",
+                  "  password: password",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Correct identity and sid cookie', function () {",
+                  "    const user = pm.response.json().user;",
+                  "    pm.expect(user.role).to.eql('customer');",
+                  "    pm.expect(user.email).to.eql(pm.variables.get('customerEmail'));",
+                  "    pm.expect(user.id).to.be.a('string').and.not.empty;",
+                  "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "    const match = /^sid=([A-Za-z0-9_-]{43})(?:;|$)/.exec(cookie);",
+                  "    pm.expect(match).not.to.eql(null);",
+                  "    pm.expect(cookie).to.match(/;\\s*HttpOnly(?:;|$)/i);",
+                  "    pm.expect(cookie).to.match(/;\\s*SameSite=Lax(?:;|$)/i);",
+                  "    pm.collectionVariables.set('customerSid', match[1]);",
+                  "    pm.collectionVariables.set('customerId', user.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Вход второго клиента",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.variables.get('demoPassword');",
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('otherCustomerEmail'),",
+                  "  password: password",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Correct identity and sid cookie', function () {",
+                  "    const user = pm.response.json().user;",
+                  "    pm.expect(user.role).to.eql('customer');",
+                  "    pm.expect(user.email).to.eql(pm.variables.get('otherCustomerEmail'));",
+                  "    pm.expect(user.id).to.be.a('string').and.not.empty;",
+                  "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "    const match = /^sid=([A-Za-z0-9_-]{43})(?:;|$)/.exec(cookie);",
+                  "    pm.expect(match).not.to.eql(null);",
+                  "    pm.expect(cookie).to.match(/;\\s*HttpOnly(?:;|$)/i);",
+                  "    pm.expect(cookie).to.match(/;\\s*SameSite=Lax(?:;|$)/i);",
+                  "    pm.collectionVariables.set('otherCustomerSid', match[1]);",
+                  "    pm.collectionVariables.set('otherCustomerId', user.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Вход оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.variables.get('demoPassword');",
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('agentEmail'),",
+                  "  password: password",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Correct identity and sid cookie', function () {",
+                  "    const user = pm.response.json().user;",
+                  "    pm.expect(user.role).to.eql('agent');",
+                  "    pm.expect(user.email).to.eql(pm.variables.get('agentEmail'));",
+                  "    pm.expect(user.id).to.be.a('string').and.not.empty;",
+                  "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "    const match = /^sid=([A-Za-z0-9_-]{43})(?:;|$)/.exec(cookie);",
+                  "    pm.expect(match).not.to.eql(null);",
+                  "    pm.expect(cookie).to.match(/;\\s*HttpOnly(?:;|$)/i);",
+                  "    pm.expect(cookie).to.match(/;\\s*SameSite=Lax(?:;|$)/i);",
+                  "    pm.collectionVariables.set('agentSid', match[1]);",
+                  "    pm.collectionVariables.set('agentId', user.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Вход второго оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const password = pm.variables.get('demoPassword');",
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('otherAgentEmail'),",
+                  "  password: password",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Correct identity and sid cookie', function () {",
+                  "    const user = pm.response.json().user;",
+                  "    pm.expect(user.role).to.eql('agent');",
+                  "    pm.expect(user.email).to.eql(pm.variables.get('otherAgentEmail'));",
+                  "    pm.expect(user.id).to.be.a('string').and.not.empty;",
+                  "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "    const match = /^sid=([A-Za-z0-9_-]{43})(?:;|$)/.exec(cookie);",
+                  "    pm.expect(match).not.to.eql(null);",
+                  "    pm.expect(cookie).to.match(/;\\s*HttpOnly(?:;|$)/i);",
+                  "    pm.expect(cookie).to.match(/;\\s*SameSite=Lax(?:;|$)/i);",
+                  "    pm.collectionVariables.set('otherAgentSid', match[1]);",
+                  "    pm.collectionVariables.set('otherAgentId', user.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Текущий пользователь — клиент",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Expected account', function () {",
+                  "    const user = pm.response.json().user;",
+                  "    pm.expect(user.id).to.eql(pm.collectionVariables.get('customerId'));",
+                  "    pm.expect(user.role).to.eql('customer');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me"
+          },
+          "response": []
+        },
+        {
+          "name": "Текущий пользователь — оператор",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Expected account', function () {",
+                  "    const user = pm.response.json().user;",
+                  "    pm.expect(user.id).to.eql(pm.collectionVariables.get('agentId'));",
+                  "    pm.expect(user.role).to.eql('agent');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "02 · Категории, заказы и заявки",
+      "item": [
+        {
+          "name": "Получить категории",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Seeded Orders category exists', function () {",
+                  "    const category = pm.response.json().items.find((item) => item.name === 'Orders');",
+                  "    pm.expect(category, 'Run the demo seed').to.be.an('object');",
+                  "    pm.collectionVariables.set('categoryId', category.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/categories"
+          },
+          "response": []
+        },
+        {
+          "name": "Получить заказ клиента",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Demo order 1042 is visible', function () {",
+                  "    const order = pm.response.json().items.find((item) => item.number === 1042);",
+                  "    pm.expect(order, 'Run the demo seed').to.be.an('object');",
+                  "    pm.collectionVariables.set('orderNumber', order.number);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders"
+          },
+          "response": []
+        },
+        {
+          "name": "Заказ первого клиента скрыт от второго",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Order 1042 is not visible', function () { pm.expect(pm.response.json().items.some((item) => item.number === 1042)).to.eql(false); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{otherCustomerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/orders"
+          },
+          "response": []
+        },
+        {
+          "name": "Чужой заказ нельзя привязать",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) {",
+                  "  pm.test('Common error NOT_FOUND', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('NOT_FOUND');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{otherCustomerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Postman — доставка {{$timestamp}}\",\n  \"description\": \"Пожалуйста, проверьте статус доставки.\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"orderNumber\": {{orderNumber}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Создать заявку клиента",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('New ticket belongs to the customer and links order 1042', function () {",
+                  "    const ticket = pm.response.json();",
+                  "    pm.expect(ticket.id).to.be.a('string').and.not.empty;",
+                  "    pm.expect(ticket.customerId).to.eql(pm.collectionVariables.get('customerId'));",
+                  "    pm.expect(ticket.categoryId).to.eql(pm.collectionVariables.get('categoryId'));",
+                  "    pm.expect(ticket.orderNumber).to.eql(1042);",
+                  "    pm.expect(ticket.status).to.eql('open');",
+                  "    pm.expect(ticket.assigneeId).to.eql(null);",
+                  "    pm.collectionVariables.set('ticketId', ticket.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Postman — доставка {{$timestamp}}\",\n  \"description\": \"Пожалуйста, проверьте статус доставки.\",\n  \"categoryId\": \"{{categoryId}}\",\n  \"orderNumber\": {{orderNumber}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Заявки клиента",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Created ticket is in the list', function () {",
+                  "    const items = pm.response.json().items;",
+                  "    pm.expect(items.some((item) => item.id === pm.collectionVariables.get('ticketId'))).to.eql(true);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/mine?limit=20"
+          },
+          "response": []
+        },
+        {
+          "name": "Заявка клиента по ID",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Requested ticket is returned', function () { pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('ticketId')); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Чужая заявка скрыта",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 404', function () { pm.response.to.have.status(404); });",
+                  "if (pm.response.code === 404) {",
+                  "  pm.test('Common error NOT_FOUND', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('NOT_FOUND');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{otherCustomerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}"
+          },
+          "response": []
+        },
+        {
+          "name": "Очередь недоступна клиенту",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) {",
+                  "  pm.test('Common error FORBIDDEN', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('FORBIDDEN');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/queue"
+          },
+          "response": []
+        },
+        {
+          "name": "Очередь оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Created ticket is in the list', function () {",
+                  "    const items = pm.response.json().items;",
+                  "    pm.expect(items.some((item) => item.id === pm.collectionVariables.get('ticketId'))).to.eql(true);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/queue"
+          },
+          "response": []
+        },
+        {
+          "name": "Невалидный limit",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 400) {",
+                  "  pm.test('Common error VALIDATION_ERROR', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets?limit=0"
+          },
+          "response": []
+        },
+        {
+          "name": "Взять заявку",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Agent claimed the ticket', function () {",
+                  "    const ticket = pm.response.json();",
+                  "    pm.expect(ticket.assigneeId).to.eql(pm.collectionVariables.get('agentId'));",
+                  "    pm.expect(ticket.status).to.eql('in_progress');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/claim"
+          },
+          "response": []
+        },
+        {
+          "name": "Заявка уже занята первым оператором",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) {",
+                  "  pm.test('Common error CONFLICT', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('CONFLICT');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{otherAgentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/claim"
+          },
+          "response": []
+        },
+        {
+          "name": "Назначения оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Created ticket is in the list', function () {",
+                  "    const items = pm.response.json().items;",
+                  "    pm.expect(items.some((item) => item.id === pm.collectionVariables.get('ticketId'))).to.eql(true);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/mine"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "03 · Сообщения и история",
+      "item": [
+        {
+          "name": "Сообщение клиента",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('customerMessageKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('First message has seq 1', function () {",
+                  "    const message = pm.response.json();",
+                  "    pm.expect(message.seq).to.eql(1);",
+                  "    pm.expect(message.authorId).to.eql(pm.collectionVariables.get('customerId'));",
+                  "    pm.expect(message.clientMessageId).to.eql(pm.collectionVariables.get('customerMessageKey'));",
+                  "    pm.collectionVariables.set('customerMessageId', message.id);",
+                  "    pm.collectionVariables.set('customerSeq', message.seq);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientMessageId\": \"{{customerMessageKey}}\",\n  \"text\": \"Уточните, пожалуйста, дату доставки.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Повтор сообщения с тем же ID и текстом",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('Retry returns the original message ID and sequence', function () {",
+                  "    const message = pm.response.json();",
+                  "    pm.expect(message.id).to.eql(pm.collectionVariables.get('customerMessageId'));",
+                  "    pm.expect(message.seq).to.eql(Number(pm.collectionVariables.get('customerSeq')));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientMessageId\": \"{{customerMessageKey}}\",\n  \"text\": \"Уточните, пожалуйста, дату доставки.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Тот же ID с другим текстом",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) {",
+                  "  pm.test('Common error CONFLICT', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('CONFLICT');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientMessageId\": \"{{customerMessageKey}}\",\n  \"text\": \"Текст изменился.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Сообщение оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('requestMessageKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', function () { pm.response.to.have.status(201); });",
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('Agent message has the next sequence', function () {",
+                  "    const message = pm.response.json();",
+                  "    pm.expect(message.seq).to.eql(Number(pm.collectionVariables.get('customerSeq')) + 1);",
+                  "    pm.expect(message.authorId).to.eql(pm.collectionVariables.get('agentId'));",
+                  "    pm.collectionVariables.set('agentSeq', message.seq);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientMessageId\": \"{{requestMessageKey}}\",\n  \"text\": \"Проверяю заказ 1042.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Последняя страница истории",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Expected sequence on the requested page', function () {",
+                  "    const result = pm.response.json();",
+                  "    const seq = Number(pm.collectionVariables.get('agentSeq'));",
+                  "    pm.expect(result.items.map((item) => item.seq)).to.eql([seq]);",
+                  "  });",
+                  "  pm.test('The latest page has an older cursor', function () {",
+                  "    const result = pm.response.json();",
+                  "    pm.expect(result.previousSeq).to.eql(Number(pm.collectionVariables.get('agentSeq')));",
+                  "    pm.expect(result.nextSeq).to.eql(null);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages?limit=1"
+          },
+          "response": []
+        },
+        {
+          "name": "История до beforeSeq",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Expected sequence on the requested page', function () {",
+                  "    const result = pm.response.json();",
+                  "    const seq = Number(pm.collectionVariables.get('customerSeq'));",
+                  "    pm.expect(result.items.map((item) => item.seq)).to.eql([seq]);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages?beforeSeq={{agentSeq}}&limit=1"
+          },
+          "response": []
+        },
+        {
+          "name": "История после afterSeq",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Expected sequence on the requested page', function () {",
+                  "    const result = pm.response.json();",
+                  "    const seq = Number(pm.collectionVariables.get('agentSeq'));",
+                  "    pm.expect(result.items.map((item) => item.seq)).to.eql([seq]);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages?afterSeq={{customerSeq}}&limit=1"
+          },
+          "response": []
+        },
+        {
+          "name": "Несовместимые курсоры",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 400', function () { pm.response.to.have.status(400); });",
+                  "if (pm.response.code === 400) {",
+                  "  pm.test('Common error VALIDATION_ERROR', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('VALIDATION_ERROR');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages?beforeSeq={{agentSeq}}&afterSeq=0"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "04 · Закрытие и выход",
+      "item": [
+        {
+          "name": "Второй оператор не может закрыть заявку",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', function () { pm.response.to.have.status(403); });",
+                  "if (pm.response.code === 403) {",
+                  "  pm.test('Common error FORBIDDEN', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('FORBIDDEN');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{otherAgentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/close"
+          },
+          "response": []
+        },
+        {
+          "name": "Закрыть заявку",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Ticket is closed', function () { pm.expect(pm.response.json().status).to.eql('closed'); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/close"
+          },
+          "response": []
+        },
+        {
+          "name": "Новое сообщение в закрытой заявке",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('requestMessageKey', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 409', function () { pm.response.to.have.status(409); });",
+                  "if (pm.response.code === 409) {",
+                  "  pm.test('Common error CONFLICT', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('CONFLICT');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"clientMessageId\": \"{{requestMessageKey}}\",\n  \"text\": \"Запоздалое сообщение.\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "История закрытой заявки",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', function () { pm.response.to.have.status(200); });",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Closed ticket retains both messages without duplicates', function () {",
+                  "    const expected = ['customerSeq', 'agentSeq'].map((key) => Number(pm.collectionVariables.get(key)));",
+                  "    pm.expect(pm.response.json().items.map((item) => item.seq)).to.eql(expected);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages"
+          },
+          "response": []
+        },
+        {
+          "name": "Выйти из сессии клиента",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.response.to.have.status(204); });",
+                  "if (pm.response.code === 204) {",
+                  "  pm.test('Cookie cleared', function () { pm.expect(pm.response.headers.get('Set-Cookie') || '').to.match(/^sid=;/); });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "response": []
+        },
+        {
+          "name": "Отозванная сессия не открывает профиль",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', function () { pm.response.to.have.status(401); });",
+                  "if (pm.response.code === 401) {",
+                  "  pm.test('Common error UNAUTHENTICATED', function () {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.have.all.keys('code', 'message');",
+                  "    pm.expect(body.code).to.eql('UNAUTHENTICATED');",
+                  "    pm.expect(body.message).to.be.a('string').and.not.empty;",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me"
+          },
+          "response": []
+        },
+        {
+          "name": "Выйти из сессии — второй клиент",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{otherCustomerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "response": []
+        },
+        {
+          "name": "Выйти из сессии — оператор",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "response": []
+        },
+        {
+          "name": "Выйти из сессии — второй оператор",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', function () { pm.response.to.have.status(204); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{otherAgentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

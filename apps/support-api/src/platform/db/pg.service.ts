@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnApplicationShutdown } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnApplicationShutdown,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 import type { AppConfig } from '../../config/env.schema';
@@ -24,20 +29,22 @@ export class PgService implements OnApplicationShutdown {
     }
   }
 
-  async isReady(): Promise<boolean> {
+  async getDataSource(): Promise<DataSource> {
     const dataSource = this.dataSource;
     if (!dataSource) {
-      return false;
+      throw new ServiceUnavailableException();
     }
 
+    this.initialization ??= dataSource.initialize().catch((error: unknown) => {
+      this.initialization = undefined;
+      throw error;
+    });
+    return this.initialization;
+  }
+
+  async isReady(): Promise<boolean> {
     try {
-      this.initialization ??= dataSource
-        .initialize()
-        .catch((error: unknown) => {
-          this.initialization = undefined;
-          throw error;
-        });
-      await this.initialization;
+      const dataSource = await this.getDataSource();
       await dataSource.query('SELECT 1');
       return true;
     } catch {

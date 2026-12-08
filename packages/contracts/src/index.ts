@@ -33,6 +33,7 @@ const ticketSubjectMaxLength = 160;
 const ticketDescriptionMaxLength = 4000;
 const messageMaxLength = 4000;
 const messageTextSchema = z.string().min(1).max(messageMaxLength);
+const positiveIntSchema = z.int().min(1).max(2_147_483_647);
 
 export const loginRequestSchema = z
   .object({
@@ -71,6 +72,8 @@ export const ticketSummarySchema = z
     id: uuidSchema,
     customerId: uuidSchema,
     assigneeId: uuidSchema.nullable(),
+    categoryId: uuidSchema.nullable(),
+    orderNumber: positiveIntSchema.nullable(),
     subject: z.string().min(1).max(ticketSubjectMaxLength),
     status: ticketStatusSchema,
     createdAt: utcDateTimeSchema,
@@ -88,6 +91,8 @@ export const createTicketRequestSchema = z
   .object({
     subject: z.string().trim().min(1).max(ticketSubjectMaxLength),
     description: z.string().trim().min(1).max(ticketDescriptionMaxLength),
+    categoryId: uuidSchema.nullish(),
+    orderNumber: positiveIntSchema.nullish(),
   })
   .strict();
 export type CreateTicketRequest = z.infer<typeof createTicketRequestSchema>;
@@ -122,12 +127,32 @@ export type TicketListResponse = z.infer<typeof ticketListResponseSchema>;
 export const ticketParamsSchema = z.object({ ticketId: uuidSchema }).strict();
 export type TicketParams = z.infer<typeof ticketParamsSchema>;
 
+const categorySchema = z.strictObject({
+  id: uuidSchema,
+  name: z.string().min(1),
+});
+export const categoryListResponseSchema = z.strictObject({
+  items: z.array(categorySchema),
+});
+export type CategoryListResponse = z.infer<typeof categoryListResponseSchema>;
+
+const orderSchema = z.strictObject({
+  number: positiveIntSchema,
+  createdAt: utcDateTimeSchema,
+});
+export const orderListResponseSchema = z.strictObject({
+  items: z.array(orderSchema),
+});
+export type OrderListResponse = z.infer<typeof orderListResponseSchema>;
+
 export const messageSchema = z
   .object({
     id: uuidSchema,
     ticketId: uuidSchema,
     authorId: uuidSchema,
     authorRole: userRoleSchema,
+    clientMessageId: uuidSchema,
+    seq: positiveIntSchema,
     text: messageTextSchema,
     createdAt: utcDateTimeSchema,
   })
@@ -136,28 +161,42 @@ export type Message = z.infer<typeof messageSchema>;
 
 export const createMessageRequestSchema = z
   .object({
+    clientMessageId: uuidSchema,
     text: z.string().trim().min(1).max(messageMaxLength),
   })
   .strict();
 export type CreateMessageRequest = z.infer<typeof createMessageRequestSchema>;
 
+const seqQuerySchema = z
+  .union([
+    z.int().min(0).max(2_147_483_647),
+    z
+      .string()
+      .regex(/^(?:0|[1-9]\d{0,9})$/)
+      .transform(Number),
+  ])
+  .pipe(z.int().min(0).max(2_147_483_647));
+
 export const messageHistoryQuerySchema = z
   .object({
-    before: uuidSchema.optional(),
-    after: uuidSchema.optional(),
+    beforeSeq: seqQuerySchema.refine((value) => value >= 1).optional(),
+    afterSeq: seqQuerySchema.optional(),
     limit: limitInputSchema,
   })
   .strict()
-  .refine((query) => !(query.before && query.after), {
-    message: 'before and after are mutually exclusive',
-  });
+  .refine(
+    (query) => query.beforeSeq === undefined || query.afterSeq === undefined,
+    {
+      message: 'beforeSeq and afterSeq are mutually exclusive',
+    },
+  );
 export type MessageHistoryQuery = z.infer<typeof messageHistoryQuerySchema>;
 
 export const messageHistoryResponseSchema = z
   .object({
     items: z.array(messageSchema).max(100),
-    previousCursor: uuidSchema.nullable(),
-    nextCursor: uuidSchema.nullable(),
+    previousSeq: positiveIntSchema.nullable(),
+    nextSeq: positiveIntSchema.nullable(),
   })
   .strict();
 export type MessageHistoryResponse = z.infer<
@@ -195,7 +234,11 @@ const kafkaEnvelopeSchema = {
 export const kafkaMessageCreatedSchema = z
   .object({
     ...kafkaEnvelopeSchema,
-    payload: messageSchema.omit({ ticketId: true }),
+    payload: messageSchema.omit({
+      ticketId: true,
+      clientMessageId: true,
+      seq: true,
+    }),
   })
   .strict();
 export type KafkaMessageCreated = z.infer<typeof kafkaMessageCreatedSchema>;

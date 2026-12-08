@@ -4,7 +4,10 @@ import { APP_FILTER, APP_PIPE } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { validateEnv } from './config/env.schema';
+import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
+import { MessagesModule } from './modules/messages/messages.module';
+import { TicketsModule } from './modules/tickets/tickets.module';
 import { HttpErrorFilter } from './platform/http/http-error.filter';
 import { RedisModule } from './platform/redis/redis.module';
 
@@ -18,6 +21,9 @@ import { RedisModule } from './platform/redis/redis.module';
     }),
     HealthModule,
     RedisModule,
+    AuthModule,
+    TicketsModule,
+    MessagesModule,
   ],
   controllers: [AppController],
   providers: [

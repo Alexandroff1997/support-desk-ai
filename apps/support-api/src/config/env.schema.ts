@@ -1,11 +1,26 @@
 import { z } from 'zod';
 
 const portSchema = z.coerce.number().int().min(1).max(65535);
+const originListSchema = z
+  .string()
+  .transform((value) => value.split(',').map((origin) => origin.trim()))
+  .pipe(
+    z.array(
+      z
+        .url({ protocol: /^https?$/ })
+        .refine(
+          (origin) => URL.canParse(origin) && new URL(origin).origin === origin,
+        ),
+    ),
+  );
 const envSchema = z.object({
   API_PORT: portSchema.optional(),
   PORT: portSchema.optional(),
   API_DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }).optional(),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
+  API_ALLOWED_ORIGINS: originListSchema.optional(),
+  API_COOKIE_SECURE: z.enum(['true', 'false']).optional(),
+  NODE_ENV: z.string().optional(),
 });
 
 export function validateEnv(input: Record<string, unknown>) {
@@ -15,10 +30,22 @@ export function validateEnv(input: Record<string, unknown>) {
     throw new Error(`Invalid environment variables: ${variables.join(', ')}`);
   }
 
+  const production = result.data.NODE_ENV === 'production';
   return {
     PORT: result.data.API_PORT ?? result.data.PORT ?? 3001,
     DATABASE_URL: result.data.API_DATABASE_URL,
     REDIS_URL: result.data.REDIS_URL,
+    ALLOWED_ORIGINS:
+      result.data.API_ALLOWED_ORIGINS ??
+      (production
+        ? []
+        : [
+            'http://localhost:3000',
+            'http://localhost:3001',
+            'http://127.0.0.1:3000',
+            'http://127.0.0.1:3001',
+          ]),
+    COOKIE_SECURE: production || result.data.API_COOKIE_SECURE === 'true',
   };
 }
 
