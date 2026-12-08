@@ -12,6 +12,7 @@
     "ai:index": "pnpm --filter @support-desk/worker run build && pnpm --filter @support-desk/worker run ai:index",
     "dev:api": "pnpm --filter @support-desk/api run start:dev",
     "dev:worker": "pnpm --filter @support-desk/worker run start:dev",
+    "dev:web": "pnpm --filter @support-desk/contracts run build && pnpm --filter @support-desk/web run dev",
     "lint:commits": "commitlint"
   },
   "repository": {

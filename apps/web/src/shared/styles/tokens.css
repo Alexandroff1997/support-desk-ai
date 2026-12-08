@@ -1,0 +1,27 @@
+:root {
+  --support-canvas: #f3f6f7;
+  --support-surface: #ffffff;
+  --support-foreground: #182830;
+  --support-muted: #425b65;
+  --support-border: #d2dde0;
+  --support-action: #006b60;
+  --support-action-hover: #005449;
+  --support-on-action: #ffffff;
+  --support-focus: #006b60;
+  --support-message-incoming: #edf1f3;
+  --support-message-outgoing: #ddf2ed;
+  --support-overlay: rgb(24 40 48 / 55%);
+}
+
+@theme inline {
+  --color-canvas: var(--support-canvas);
+  --color-surface: var(--support-surface);
+  --color-foreground: var(--support-foreground);
+  --color-muted: var(--support-muted);
+  --color-border: var(--support-border);
+  --color-action: var(--support-action);
+  --color-action-hover: var(--support-action-hover);
+  --color-on-action: var(--support-on-action);
+  --color-message-incoming: var(--support-message-incoming);
+  --color-message-outgoing: var(--support-message-outgoing);
+}

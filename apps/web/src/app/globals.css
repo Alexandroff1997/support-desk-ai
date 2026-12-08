@@ -1,0 +1,29 @@
+@import 'tailwindcss';
+@import '../shared/styles/tokens.css';
+
+@layer base {
+  html {
+    font-family: system-ui, sans-serif;
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--support-canvas);
+    color: var(--support-foreground);
+    font-size: 1rem;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--support-focus);
+    outline-offset: 3px;
+  }
+
+  dialog::backdrop {
+    background: var(--support-overlay);
+  }
+}
+
+@utility content-container {
+  width: min(100% - 2rem, 64rem);
+  margin-inline: auto;
+}
