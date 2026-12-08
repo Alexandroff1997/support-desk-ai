@@ -17,6 +17,7 @@ import {
 } from '@support-desk/contracts';
 import type { EntityManager } from 'typeorm';
 import { PgService } from '../../platform/db/pg.service';
+import { RealtimeGateway } from '../realtime/realtime.gateway';
 
 interface TicketRow {
   assignee_id: string | null;
@@ -39,7 +40,10 @@ function toMessage(row: MessageRow): Message {
 
 @Injectable()
 export class MessagesService {
-  constructor(private readonly pg: PgService) {}
+  constructor(
+    private readonly pg: PgService,
+    private readonly realtime: RealtimeGateway,
+  ) {}
 
   async create(
     user: User,
@@ -47,7 +51,7 @@ export class MessagesService {
     input: CreateMessageRequest,
   ): Promise<Message> {
     const db = await this.pg.getDataSource();
-    return db.transaction(async (manager) => {
+    const result = await db.transaction(async (manager) => {
       const ticket = await this.getTicket(manager, ticketId, user, true);
       const [existing] = await manager.query<MessageRow[]>(
         `SELECT ${messageColumns} FROM support.messages
@@ -61,7 +65,7 @@ export class MessagesService {
             message: 'clientMessageId already exists with a different text',
           });
         }
-        return toMessage(existing);
+        return { message: toMessage(existing), created: false };
       }
       if (user.role === 'agent' && ticket.assignee_id !== user.id) {
         throw new ForbiddenException();
@@ -96,8 +100,10 @@ export class MessagesService {
         'INSERT INTO support.outbox (event_id, topic, event_key, payload) VALUES ($1, $2, $3, $4)',
         [event.eventId, kafkaTopics.messageCreated, event.ticketId, event],
       );
-      return message;
+      return { message, created: true };
     });
+    if (result.created) this.realtime.publishMessage(result.message);
+    return result.message;
   }
 
   async history(

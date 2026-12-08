@@ -273,3 +273,9 @@ export type SocketMessageCreated = z.infer<typeof socketMessageCreatedSchema>;
 
 export const socketDraftUpdatedSchema = draftSchema;
 export type SocketDraftUpdated = z.infer<typeof socketDraftUpdatedSchema>;
+
+export const agentPresenceSchema = z.strictObject({
+  agentId: uuidSchema.nullable(),
+  online: z.boolean().nullable(),
+});
+export type AgentPresence = z.infer<typeof agentPresenceSchema>;

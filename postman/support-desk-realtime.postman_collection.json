@@ -1,0 +1,1405 @@
+{
+  "info": {
+    "name": "Support Desk AI · Realtime and events",
+    "description": "Запусти папки по порядку в Collection Runner. Для Socket.IO коллекция отправляет пакеты Engine.IO v4 через HTTP polling. Каждый прогон создаёт одну заявку. Доставку черновика из Kafka, повторы и восстановление брокера проверяет pnpm --filter @support-desk/api run test:events.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001",
+      "type": "string"
+    },
+    {
+      "key": "origin",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "demoPassword",
+      "value": "SupportDeskDemo123!",
+      "type": "string"
+    },
+    {
+      "key": "customerEmail",
+      "value": "customer1@example.test",
+      "type": "string"
+    },
+    {
+      "key": "agentEmail",
+      "value": "agent1@example.test",
+      "type": "string"
+    },
+    {
+      "key": "outsiderEmail",
+      "value": "customer2@example.test",
+      "type": "string"
+    },
+    {
+      "key": "customerSid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "agentSid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "outsiderSid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "agentEngineSid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "outsiderEngineSid",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "ticketId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "firstSeq",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "messageId",
+      "value": "",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Сессии и заявка",
+      "item": [
+        {
+          "name": "Войти клиентом",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('customerEmail'),",
+                  "  password: pm.variables.get('demoPassword')",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Stores the local demo session', () => {",
+                  "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "    const token = /^sid=([^;]+)/.exec(cookie);",
+                  "    pm.expect(token).not.to.eql(null);",
+                  "    pm.collectionVariables.set('customerSid', token[1]);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Войти оператором",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('agentEmail'),",
+                  "  password: pm.variables.get('demoPassword')",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Stores the local demo session', () => {",
+                  "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "    const token = /^sid=([^;]+)/.exec(cookie);",
+                  "    pm.expect(token).not.to.eql(null);",
+                  "    pm.collectionVariables.set('agentSid', token[1]);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Войти вторым клиентом",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('outsiderEmail'),",
+                  "  password: pm.variables.get('demoPassword')",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Stores the local demo session', () => {",
+                  "    const cookie = pm.response.headers.get('Set-Cookie') || '';",
+                  "    const token = /^sid=([^;]+)/.exec(cookie);",
+                  "    pm.expect(token).not.to.eql(null);",
+                  "    pm.collectionVariables.set('outsiderSid', token[1]);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Создать заявку",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"subject\": \"Postman realtime\", \"description\": \"События и история\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('Stores the new ticket ID', () => pm.collectionVariables.set('ticketId', pm.response.json().id));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Назначить заявку оператору",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/claim"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отклонить чужой Origin для Socket.IO",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "https://untrusted.example"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · Подписка, presence и сообщение",
+      "item": [
+        {
+          "name": "Открыть polling оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Engine.IO opened', () => {",
+                  "    const body = pm.response.text();",
+                  "    pm.expect(body.charAt(0)).to.eql('0');",
+                  "    const data = JSON.parse(body.slice(1));",
+                  "    pm.expect(data.sid).to.be.a('string').and.not.empty;",
+                  "    pm.collectionVariables.set('agentEngineSid', data.sid);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Авторизовать Socket.IO оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/plain;charset=UTF-8"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{agentEngineSid}}",
+            "body": {
+              "mode": "raw",
+              "raw": "40"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Packet accepted', () => pm.expect(pm.response.text()).to.eql('ok'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Получить подтверждение соединения",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{agentEngineSid}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Socket.IO namespace connected', () => pm.expect(pm.response.text()).to.match(/^40/));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подписаться на заявку",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/plain;charset=UTF-8"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{agentEngineSid}}",
+            "body": {
+              "mode": "raw",
+              "raw": "421[\"ticket.subscribe\",{\"ticketId\":\"{{ticketId}}\"}]"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Packet accepted', () => pm.expect(pm.response.text()).to.eql('ok'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подписка оператора разрешена",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{agentEngineSid}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Subscription acknowledgement', () => {",
+                  "    const packet = pm.response.text().split(String.fromCharCode(30)).find((part) => part.startsWith('431'));",
+                  "    pm.expect(packet).to.be.a('string');",
+                  "    const [ack] = JSON.parse(packet.slice(3));",
+                  "    pm.expect(ack.ok).to.eql(true);",
+                  "    pm.expect(ack.ticketId).to.eql(pm.collectionVariables.get('ticketId'));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Оператор онлайн",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/presence"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const check = (online, retries) => {",
+                  "    if (online === true || retries === 0) {",
+                  "      pm.test('Agent presence is online', () => pm.expect(online).to.eql(true));",
+                  "      return;",
+                  "    }",
+                  "    setTimeout(() => pm.sendRequest({",
+                  "        url: pm.variables.replaceIn(pm.request.url.toString()),",
+                  "        method: 'GET',",
+                  "        header: { Cookie: 'sid=' + pm.collectionVariables.get('customerSid') }",
+                  "      }, (error, response) => {",
+                  "        const next = !error && response.code === 200 ? response.json().online : null;",
+                  "        check(next, retries - 1);",
+                  "      }), 1000);",
+                  "  };",
+                  "  check(pm.response.json().online, 18);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Открыть polling второго клиента",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{outsiderSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Engine.IO opened', () => {",
+                  "    const body = pm.response.text();",
+                  "    pm.expect(body.charAt(0)).to.eql('0');",
+                  "    const data = JSON.parse(body.slice(1));",
+                  "    pm.expect(data.sid).to.be.a('string').and.not.empty;",
+                  "    pm.collectionVariables.set('outsiderEngineSid', data.sid);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Авторизовать Socket.IO второго клиента",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{outsiderSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/plain;charset=UTF-8"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{outsiderEngineSid}}",
+            "body": {
+              "mode": "raw",
+              "raw": "40"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Packet accepted', () => pm.expect(pm.response.text()).to.eql('ok'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Получить подтверждение второго соединения",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{outsiderSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{outsiderEngineSid}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Socket.IO namespace connected', () => pm.expect(pm.response.text()).to.match(/^40/));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подписаться на чужую заявку",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{outsiderSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/plain;charset=UTF-8"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{outsiderEngineSid}}",
+            "body": {
+              "mode": "raw",
+              "raw": "421[\"ticket.subscribe\",{\"ticketId\":\"{{ticketId}}\"}]"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Packet accepted', () => pm.expect(pm.response.text()).to.eql('ok'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Подписка на чужую заявку отклонена",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{outsiderSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{outsiderEngineSid}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Subscription acknowledgement', () => {",
+                  "    const packet = pm.response.text().split(String.fromCharCode(30)).find((part) => part.startsWith('431'));",
+                  "    pm.expect(packet).to.be.a('string');",
+                  "    const [ack] = JSON.parse(packet.slice(3));",
+                  "    pm.expect(ack.ok).to.eql(false);",
+                  "    pm.expect(ack.error.code).to.eql('NOT_FOUND');",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сохранить первое сообщение",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"clientMessageId\": \"{{$guid}}\", \"text\": \"Первое сообщение\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('Message was committed', () => {",
+                  "    const message = pm.response.json();",
+                  "    pm.expect(message.seq).to.eql(1);",
+                  "    pm.collectionVariables.set('firstSeq', message.seq);",
+                  "    pm.collectionVariables.set('messageId', message.id);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Получить message.created по Socket.IO",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{agentEngineSid}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Committed message reached the subscribed operator', () => {",
+                  "    const packet = pm.response.text().split(String.fromCharCode(30)).find((part) => part.startsWith('42'));",
+                  "    pm.expect(packet).to.be.a('string');",
+                  "    const [name, payload] = JSON.parse(packet.slice(2));",
+                  "    pm.expect(name).to.eql('message.created');",
+                  "    pm.expect(payload.id).to.eql(pm.collectionVariables.get('messageId'));",
+                  "    pm.expect(payload.seq).to.eql(1);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 · Переподключение и REST-история",
+      "item": [
+        {
+          "name": "Отключить Socket.IO оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/plain;charset=UTF-8"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{agentEngineSid}}",
+            "body": {
+              "mode": "raw",
+              "raw": "41"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Packet accepted', () => pm.expect(pm.response.text()).to.eql('ok'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сохранить сообщение, пока оператор отключён",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"clientMessageId\": \"{{$guid}}\", \"text\": \"Сообщение во время отключения\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) {",
+                  "  pm.test('Message has seq 2', () => pm.expect(pm.response.json().seq).to.eql(2));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Открыть новое соединение оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Engine.IO opened', () => {",
+                  "    const body = pm.response.text();",
+                  "    pm.expect(body.charAt(0)).to.eql('0');",
+                  "    const data = JSON.parse(body.slice(1));",
+                  "    pm.expect(data.sid).to.be.a('string').and.not.empty;",
+                  "    pm.collectionVariables.set('agentEngineSid', data.sid);",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Авторизовать новое соединение",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/plain;charset=UTF-8"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{agentEngineSid}}",
+            "body": {
+              "mode": "raw",
+              "raw": "40"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Packet accepted', () => pm.expect(pm.response.text()).to.eql('ok'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Получить подтверждение переподключения",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{agentEngineSid}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Socket.IO namespace connected', () => pm.expect(pm.response.text()).to.match(/^40/));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Повторить подписку после переподключения",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "text/plain;charset=UTF-8"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{agentEngineSid}}",
+            "body": {
+              "mode": "raw",
+              "raw": "421[\"ticket.subscribe\",{\"ticketId\":\"{{ticketId}}\"}]"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Packet accepted', () => pm.expect(pm.response.text()).to.eql('ok'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Повторная подписка разрешена",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/socket.io/?EIO=4&transport=polling&sid={{agentEngineSid}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Subscription acknowledgement', () => {",
+                  "    const packet = pm.response.text().split(String.fromCharCode(30)).find((part) => part.startsWith('431'));",
+                  "    pm.expect(packet).to.be.a('string');",
+                  "    const [ack] = JSON.parse(packet.slice(3));",
+                  "    pm.expect(ack.ok).to.eql(true);",
+                  "    pm.expect(ack.ticketId).to.eql(pm.collectionVariables.get('ticketId'));",
+                  "  });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Восстановить пропущенное сообщение по afterSeq",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages?afterSeq={{firstSeq}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('REST returns the missed message', () => pm.expect(pm.response.json().items.map(item => item.seq)).to.eql([2]));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Прочитать проекцию черновика от имени оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/draft"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  pm.test('Draft projection has the documented shape', () => pm.expect(pm.response.json()).to.have.property('draft'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиенту не виден черновик",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/draft"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Выйти оператором",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сессия оператора отозвана",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Выйти клиентом",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Выйти вторым клиентом",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{outsiderSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

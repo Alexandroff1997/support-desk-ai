@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import {
   HttpException,
   Injectable,
@@ -23,6 +24,14 @@ type UserRow = {
   display_name: string | null;
   password_hash?: string;
 };
+
+type SessionRow = UserRow & { session_id: string; expires_at: Date };
+
+export interface AuthenticatedSession {
+  id: string;
+  user: User;
+  expiresAt: Date;
+}
 
 const dummyHashPromise = hashPassword('support-desk-invalid-account-password');
 const sessionLifetimeMs = 24 * 60 * 60 * 1000;
@@ -64,6 +73,7 @@ function getCookie(request: {
 @Injectable()
 export class AuthService {
   private readonly logger = new Logger(AuthService.name);
+  private readonly sessionEvents = new EventEmitter();
   private nextCleanupAt = 0;
 
   constructor(
@@ -116,21 +126,29 @@ export class AuthService {
       return;
     }
     const dataSource = await this.pg.getDataSource();
-    await dataSource.query(
-      `UPDATE support.sessions
-       SET revoked_at = COALESCE(revoked_at, NOW())
-       WHERE token_hash = $1`,
+    const [session] = await dataSource.query<{ id: string }[]>(
+      `WITH revoked AS (
+         UPDATE support.sessions SET revoked_at = NOW()
+         WHERE token_hash = $1 AND revoked_at IS NULL RETURNING id
+       ) SELECT id FROM revoked`,
       [digest(rawToken)],
     );
+    if (session) this.sessionEvents.emit('revoked', session.id);
   }
 
   async authenticate(rawToken: string | undefined): Promise<User> {
+    return (await this.authenticateSession(rawToken)).user;
+  }
+
+  async authenticateSession(
+    rawToken: string | undefined,
+  ): Promise<AuthenticatedSession> {
     if (!rawToken) {
       throw new UnauthorizedException();
     }
     const dataSource = await this.pg.getDataSource();
-    const rows = (await dataSource.query(
-      `SELECT u.id, u.email, u.role, u.display_name
+    const [session] = await dataSource.query<SessionRow[]>(
+      `SELECT u.id, u.email, u.role, u.display_name, s.id AS session_id, s.expires_at
        FROM support.sessions s
        JOIN support.users u ON u.id = s.user_id
        WHERE s.token_hash = $1
@@ -138,11 +156,22 @@ export class AuthService {
          AND s.expires_at > NOW()
        LIMIT 1`,
       [digest(rawToken)],
-    )) as UserRow[];
-    if (!rows[0]) {
+    );
+    if (!session) {
       throw new UnauthorizedException();
     }
-    return toUser(rows[0]);
+    return {
+      id: session.session_id,
+      user: toUser(session),
+      expiresAt: session.expires_at,
+    };
+  }
+
+  onSessionRevoked(listener: (id: string) => void): () => void {
+    this.sessionEvents.on('revoked', listener);
+    return () => {
+      this.sessionEvents.off('revoked', listener);
+    };
   }
 
   cookieOptions() {

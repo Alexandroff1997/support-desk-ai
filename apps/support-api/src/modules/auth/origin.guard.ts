@@ -15,6 +15,7 @@ export class OriginGuard implements CanActivate {
   constructor(private readonly config: ConfigService<AppConfig, true>) {}
 
   canActivate(context: ExecutionContext): boolean {
+    if (context.getType() !== 'http') return true;
     const request = context.switchToHttp().getRequest<Request>();
     if (!unsafeMethods.has(request.method)) {
       return true;

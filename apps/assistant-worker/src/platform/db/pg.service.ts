@@ -25,24 +25,29 @@ export class PgService implements OnApplicationShutdown {
   }
 
   async isReady(): Promise<boolean> {
-    const dataSource = this.dataSource;
-    if (!dataSource) {
-      return false;
-    }
-
     try {
-      this.initialization ??= dataSource
-        .initialize()
-        .catch((error: unknown) => {
-          this.initialization = undefined;
-          throw error;
-        });
-      await this.initialization;
+      const dataSource = await this.getDataSource();
       await dataSource.query('SELECT 1');
       return true;
     } catch {
       return false;
     }
+  }
+
+  async getDataSource(): Promise<DataSource> {
+    const dataSource = this.dataSource;
+    if (!dataSource) {
+      throw new Error('WORKER_DATABASE_URL is not configured');
+    }
+
+    this.initialization ??= dataSource
+      .initialize()
+      .catch((error: unknown) => {
+        this.initialization = undefined;
+        throw error;
+      });
+    await this.initialization;
+    return dataSource;
   }
 
   async onApplicationShutdown(): Promise<void> {

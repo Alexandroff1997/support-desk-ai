@@ -5,6 +5,10 @@ const envSchema = z.object({
   WORKER_PORT: portSchema.optional(),
   PORT: portSchema.optional(),
   WORKER_DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }).optional(),
+  KAFKA_BROKERS: z
+    .string()
+    .optional()
+    .transform((value) => value?.split(',').map((broker) => broker.trim()).filter(Boolean)),
 });
 
 export function validateEnv(input: Record<string, unknown>) {
@@ -17,6 +21,9 @@ export function validateEnv(input: Record<string, unknown>) {
   return {
     PORT: result.data.WORKER_PORT ?? result.data.PORT ?? 3002,
     DATABASE_URL: result.data.WORKER_DATABASE_URL,
+    KAFKA_BROKERS: result.data.KAFKA_BROKERS?.length
+      ? result.data.KAFKA_BROKERS
+      : undefined,
   };
 }
 
