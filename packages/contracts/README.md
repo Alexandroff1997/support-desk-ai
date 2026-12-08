@@ -24,8 +24,8 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 | `POST /api/tickets/:ticketId/close` | — | `200` `Ticket` в статусе `closed` |
 | `POST /api/tickets/:ticketId/messages` | JSON `{ clientMessageId, text }` | `201` `Message` |
 | `GET /api/tickets/:ticketId/messages` | Query `beforeSeq?` или `afterSeq?`, `limit?` | `200` `{ items: Message[], previousSeq: number \| null, nextSeq: number \| null }` |
-
-Запланированный `GET /api/tickets/:ticketId/draft` вернёт `200` с `{ draft: Draft | null }` для оператора.
+| `GET /api/tickets/:ticketId/draft` | Сессия оператора | `200` `{ draft: Draft \| null }` |
+| `GET /api/tickets/:ticketId/presence` | Сессия с доступом к заявке | `200` `{ agentId: UUID \| null, online: boolean \| null }` |
 
 `loginRequestSchema` требует email длиной до 254 символов и пароль длиной 1–128 символов. Пробелы в пароле сохраняются. Тема заявки состоит из 1–160 символов. Описание заявки, текст сообщения и текст черновика состоят из 1–4000 символов. При создании заявки или сообщения пробелы по краям этих полей удаляются перед проверкой длины. Пользователь содержит UUID `id`, `email`, роль `customer` или `agent` и `displayName` длиной 1–120 либо `null`.
 
@@ -68,11 +68,17 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 | `support.message.created.v1` | `kafkaMessageCreatedSchema` | `id`, `authorId`, `authorRole`, `text`, `createdAt` |
 | `ai.draft.ready.v1` | `kafkaDraftReadySchema` | `id`, `sourceMessageId`, `text`, `createdAt` |
 
-API записывает `support.message.created.v1` в outbox в транзакции с сообщением. Публикация из outbox в Kafka относится к следующему этапу.
+API записывает `support.message.created.v1` в outbox в транзакции с сообщением. Relay отправляет событие в Kafka с ключом `ticketId` и устанавливает `published_at` после подтверждения брокера. Доставка допускает повтор. Worker сохраняет запись inbox и задачу для генерации черновика в одной транзакции, а offset подтверждает после коммита. Для повреждённых событий inbox сохраняет причину отклонения перед подтверждением offset.
+
+API применяет `ai.draft.ready.v1`, если исходное сообщение остаётся последним в открытой заявке. Повторный event ID и устаревшие результаты не меняют проекцию. После нового сообщения или закрытия заявки REST возвращает `{ draft: null }`, пока актуального черновика нет. Worker готовит задачи для генерации черновиков на следующем этапе.
 
 ## Socket.IO
 
-Имена экспортируются из `socketEvents`. Клиент отправляет `ticket.subscribe` с `{ ticketId }` и получает подтверждение `{ ok: true, ticketId }` либо `{ ok: false, error }`, где `error` имеет общий формат. При handshake сервер проверяет сессию по `sid` и разрешённый `Origin`. При подписке сервер проверяет доступ к тикету. События `message.created` и `draft.updated` содержат полный `Message` и `Draft` соответственно. `draft.updated` получает только `agent` с доступом к этому тикету.
+Имена экспортируются из `socketEvents`. Клиент подключается по стандартному пути `/socket.io/` с cookie `sid` и разрешённым `Origin`. Клиент отправляет `ticket.subscribe` с `{ ticketId }` и получает подтверждение `{ ok: true, ticketId }` либо `{ ok: false, error }`. Сервер проверяет доступ к заявке при каждой подписке. Выход и истечение сессии закрывают её соединения на экземпляре API, который их обслуживает.
+
+События `message.created` и `draft.updated` содержат полный `Message` и `Draft` соответственно. Они отправляются после коммита PostgreSQL. `draft.updated` получают операторы, подписанные на заявку. После переподключения клиент подписывается заново и загружает пропущенные сообщения по REST с последним обработанным `afterSeq`. Совпавшие сообщения из REST и Socket.IO можно сопоставить по `seq`. Оператор может заново загрузить текущий черновик через `GET /api/tickets/:ticketId/draft`.
+
+Presence относится к назначенному оператору. Каждое его соединение обновляет запись в Redis раз в 15 секунд с TTL 45 секунд. `online: null` означает отсутствие назначенного оператора или недоступный Redis. История хранится в PostgreSQL и доступна независимо от Redis.
 
 ## Разработка
 

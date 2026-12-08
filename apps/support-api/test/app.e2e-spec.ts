@@ -85,7 +85,9 @@ describe('AppController (e2e)', () => {
       '/api/tickets/{ticketId}',
       '/api/tickets/{ticketId}/claim',
       '/api/tickets/{ticketId}/close',
+      '/api/tickets/{ticketId}/draft',
       '/api/tickets/{ticketId}/messages',
+      '/api/tickets/{ticketId}/presence',
       '/health/live',
       '/health/ready',
     ]);

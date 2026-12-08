@@ -20,6 +20,7 @@ const envSchema = z.object({
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
   API_ALLOWED_ORIGINS: originListSchema.optional(),
   API_COOKIE_SECURE: z.enum(['true', 'false']).optional(),
+  KAFKA_BROKERS: z.string().optional(),
   NODE_ENV: z.string().optional(),
 });
 
@@ -35,6 +36,10 @@ export function validateEnv(input: Record<string, unknown>) {
     PORT: result.data.API_PORT ?? result.data.PORT ?? 3001,
     DATABASE_URL: result.data.API_DATABASE_URL,
     REDIS_URL: result.data.REDIS_URL,
+    KAFKA_BROKERS:
+      result.data.KAFKA_BROKERS?.split(',')
+        .map((broker) => broker.trim())
+        .filter(Boolean) ?? [],
     ALLOWED_ORIGINS:
       result.data.API_ALLOWED_ORIGINS ??
       (production
