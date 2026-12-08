@@ -1,8 +1,6 @@
-import { TicketWorkspace } from '../widgets/ticket-workspace/ticket-workspace';
-import { demoMessages, demoTicket } from './demo-ticket';
+import { demoTicket } from './demo-ticket';
+import { DemoWorkspace } from './demo/demo-workspace';
 
 export default function HomePage() {
-  return (
-    <TicketWorkspace ticket={demoTicket} messages={demoMessages} viewerId={demoTicket.customerId} />
-  );
+  return <DemoWorkspace role="customer" ticket={demoTicket} />;
 }

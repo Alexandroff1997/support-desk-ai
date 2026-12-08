@@ -1,16 +1,60 @@
 :root {
+  color-scheme: light;
   --support-canvas: #f3f6f7;
   --support-surface: #ffffff;
   --support-foreground: #182830;
   --support-muted: #425b65;
   --support-border: #d2dde0;
+  --support-control-border: #657a82;
   --support-action: #006b60;
   --support-action-hover: #005449;
   --support-on-action: #ffffff;
   --support-focus: #006b60;
+  --support-error: #b42318;
   --support-message-incoming: #edf1f3;
   --support-message-outgoing: #ddf2ed;
   --support-overlay: rgb(24 40 48 / 55%);
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --support-canvas: #101820;
+  --support-surface: #19252e;
+  --support-foreground: #edf3f5;
+  --support-muted: #aec1c8;
+  --support-border: #3b4d57;
+  --support-control-border: #78909c;
+  --support-action: #65d7c0;
+  --support-action-hover: #8fe9d8;
+  --support-on-action: #101820;
+  --support-focus: #65d7c0;
+  --support-error: #ff8a80;
+  --support-message-incoming: #293b46;
+  --support-message-outgoing: #204742;
+  --support-overlay: rgb(0 0 0 / 65%);
+}
+
+:root[data-theme='system'] {
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-theme='system'] {
+    --support-canvas: #101820;
+    --support-surface: #19252e;
+    --support-foreground: #edf3f5;
+    --support-muted: #aec1c8;
+    --support-border: #3b4d57;
+    --support-control-border: #78909c;
+    --support-action: #65d7c0;
+    --support-action-hover: #8fe9d8;
+    --support-on-action: #101820;
+    --support-focus: #65d7c0;
+    --support-error: #ff8a80;
+    --support-message-incoming: #293b46;
+    --support-message-outgoing: #204742;
+    --support-overlay: rgb(0 0 0 / 65%);
+  }
 }
 
 @theme inline {
@@ -19,9 +63,11 @@
   --color-foreground: var(--support-foreground);
   --color-muted: var(--support-muted);
   --color-border: var(--support-border);
+  --color-control-border: var(--support-control-border);
   --color-action: var(--support-action);
   --color-action-hover: var(--support-action-hover);
   --color-on-action: var(--support-on-action);
+  --color-error: var(--support-error);
   --color-message-incoming: var(--support-message-incoming);
   --color-message-outgoing: var(--support-message-outgoing);
 }
