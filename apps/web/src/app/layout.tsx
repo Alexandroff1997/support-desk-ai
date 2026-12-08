@@ -1,5 +1,7 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
+import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
+import { parseTheme, themeCookieName } from '../features/theme/model/theme-cookie';
 import { AppHeader } from '../widgets/app-header/app-header';
 import './globals.css';
 
@@ -8,12 +10,19 @@ export const metadata: Metadata = {
   description: 'Заявки и переписка со службой поддержки',
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export const viewport: Viewport = {
+  viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
+};
+
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const theme = parseTheme((await cookies()).get(themeCookieName)?.value);
+
   return (
-    <html lang="ru">
+    <html lang="ru" data-theme={theme}>
       <body>
-        <AppHeader />
-        <main className="content-container py-8 sm:py-12">{children}</main>
+        <AppHeader theme={theme} />
+        <main className="app-main">{children}</main>
       </body>
     </html>
   );

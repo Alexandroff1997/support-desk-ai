@@ -43,6 +43,12 @@ jobs:
       - name: HTTP tests
         run: pnpm -r run test:e2e
 
+      - name: Install Chromium for web tests
+        run: pnpm --filter @support-desk/web exec playwright install --with-deps chromium
+
+      - name: Web browser tests
+        run: pnpm --filter @support-desk/web run test:browser
+
   database:
     name: Check PostgreSQL migrations and roles
     runs-on: ubuntu-latest
