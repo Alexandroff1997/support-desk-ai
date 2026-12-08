@@ -1,0 +1,232 @@
+import { z } from 'zod';
+
+export const sessionCookieName = 'sid' as const;
+
+export const apiErrorCodeSchema = z.enum([
+  'VALIDATION_ERROR',
+  'INVALID_CURSOR',
+  'INVALID_CREDENTIALS',
+  'UNAUTHENTICATED',
+  'FORBIDDEN',
+  'NOT_FOUND',
+  'CONFLICT',
+  'RATE_LIMITED',
+  'SERVICE_UNAVAILABLE',
+  'INTERNAL_ERROR',
+  'HTTP_ERROR',
+]);
+export type ApiErrorCode = z.infer<typeof apiErrorCodeSchema>;
+
+export const apiErrorSchema = z
+  .object({
+    code: apiErrorCodeSchema,
+    message: z.string().min(1),
+  })
+  .strict();
+export type ApiError = z.infer<typeof apiErrorSchema>;
+
+const uuidSchema = z.uuid();
+const utcDateTimeSchema = z.iso.datetime();
+const emailSchema = z.email().max(254);
+const userRoleSchema = z.enum(['customer', 'agent']);
+const ticketSubjectMaxLength = 160;
+const ticketDescriptionMaxLength = 4000;
+const messageMaxLength = 4000;
+const messageTextSchema = z.string().min(1).max(messageMaxLength);
+
+export const loginRequestSchema = z
+  .object({
+    email: emailSchema,
+    password: z.string().min(1).max(128),
+  })
+  .strict();
+export type LoginRequest = z.infer<typeof loginRequestSchema>;
+
+export const userSchema = z
+  .object({
+    id: uuidSchema,
+    email: emailSchema,
+    role: userRoleSchema,
+    displayName: z.string().min(1).max(120).nullable(),
+  })
+  .strict();
+export type User = z.infer<typeof userSchema>;
+
+export const meResponseSchema = z.object({ user: userSchema }).strict();
+export type MeResponse = z.infer<typeof meResponseSchema>;
+
+export const loginResponseSchema = meResponseSchema;
+export type LoginResponse = z.infer<typeof loginResponseSchema>;
+
+export const ticketStatusSchema = z.enum([
+  'open',
+  'in_progress',
+  'resolved',
+  'closed',
+]);
+export type TicketStatus = z.infer<typeof ticketStatusSchema>;
+
+export const ticketSummarySchema = z
+  .object({
+    id: uuidSchema,
+    customerId: uuidSchema,
+    assigneeId: uuidSchema.nullable(),
+    subject: z.string().min(1).max(ticketSubjectMaxLength),
+    status: ticketStatusSchema,
+    createdAt: utcDateTimeSchema,
+    updatedAt: utcDateTimeSchema,
+  })
+  .strict();
+export type TicketSummary = z.infer<typeof ticketSummarySchema>;
+
+export const ticketSchema = ticketSummarySchema.extend({
+  description: z.string().min(1).max(ticketDescriptionMaxLength),
+});
+export type Ticket = z.infer<typeof ticketSchema>;
+
+export const createTicketRequestSchema = z
+  .object({
+    subject: z.string().trim().min(1).max(ticketSubjectMaxLength),
+    description: z.string().trim().min(1).max(ticketDescriptionMaxLength),
+  })
+  .strict();
+export type CreateTicketRequest = z.infer<typeof createTicketRequestSchema>;
+
+const limitInputSchema = z
+  .union([
+    z.number().int().min(1).max(100),
+    z
+      .string()
+      .regex(/^(?:[1-9]\d?|100)$/)
+      .transform(Number),
+  ])
+  .default(20);
+
+export const ticketListQuerySchema = z
+  .object({
+    status: ticketStatusSchema.optional(),
+    cursor: uuidSchema.optional(),
+    limit: limitInputSchema,
+  })
+  .strict();
+export type TicketListQuery = z.infer<typeof ticketListQuerySchema>;
+
+export const ticketListResponseSchema = z
+  .object({
+    items: z.array(ticketSummarySchema).max(100),
+    nextCursor: uuidSchema.nullable(),
+  })
+  .strict();
+export type TicketListResponse = z.infer<typeof ticketListResponseSchema>;
+
+export const ticketParamsSchema = z.object({ ticketId: uuidSchema }).strict();
+export type TicketParams = z.infer<typeof ticketParamsSchema>;
+
+export const messageSchema = z
+  .object({
+    id: uuidSchema,
+    ticketId: uuidSchema,
+    authorId: uuidSchema,
+    authorRole: userRoleSchema,
+    text: messageTextSchema,
+    createdAt: utcDateTimeSchema,
+  })
+  .strict();
+export type Message = z.infer<typeof messageSchema>;
+
+export const createMessageRequestSchema = z
+  .object({
+    text: z.string().trim().min(1).max(messageMaxLength),
+  })
+  .strict();
+export type CreateMessageRequest = z.infer<typeof createMessageRequestSchema>;
+
+export const messageHistoryQuerySchema = z
+  .object({
+    before: uuidSchema.optional(),
+    after: uuidSchema.optional(),
+    limit: limitInputSchema,
+  })
+  .strict()
+  .refine((query) => !(query.before && query.after), {
+    message: 'before and after are mutually exclusive',
+  });
+export type MessageHistoryQuery = z.infer<typeof messageHistoryQuerySchema>;
+
+export const messageHistoryResponseSchema = z
+  .object({
+    items: z.array(messageSchema).max(100),
+    previousCursor: uuidSchema.nullable(),
+    nextCursor: uuidSchema.nullable(),
+  })
+  .strict();
+export type MessageHistoryResponse = z.infer<
+  typeof messageHistoryResponseSchema
+>;
+
+export const draftSchema = z
+  .object({
+    id: uuidSchema,
+    ticketId: uuidSchema,
+    sourceMessageId: uuidSchema,
+    text: messageTextSchema,
+    createdAt: utcDateTimeSchema,
+  })
+  .strict();
+export type Draft = z.infer<typeof draftSchema>;
+
+export const draftResponseSchema = z
+  .object({ draft: draftSchema.nullable() })
+  .strict();
+export type DraftResponse = z.infer<typeof draftResponseSchema>;
+
+export const kafkaTopics = {
+  messageCreated: 'support.message.created.v1',
+  draftReady: 'ai.draft.ready.v1',
+} as const;
+
+const kafkaEnvelopeSchema = {
+  eventId: uuidSchema,
+  ticketId: uuidSchema,
+  version: z.literal(1),
+  occurredAt: utcDateTimeSchema,
+};
+
+export const kafkaMessageCreatedSchema = z
+  .object({
+    ...kafkaEnvelopeSchema,
+    payload: messageSchema.omit({ ticketId: true }),
+  })
+  .strict();
+export type KafkaMessageCreated = z.infer<typeof kafkaMessageCreatedSchema>;
+
+export const kafkaDraftReadySchema = z
+  .object({
+    ...kafkaEnvelopeSchema,
+    payload: draftSchema.omit({ ticketId: true }),
+  })
+  .strict();
+export type KafkaDraftReady = z.infer<typeof kafkaDraftReadySchema>;
+
+export const socketEvents = {
+  subscribe: 'ticket.subscribe',
+  messageCreated: 'message.created',
+  draftUpdated: 'draft.updated',
+} as const;
+
+export const ticketSubscriptionSchema = z
+  .object({ ticketId: uuidSchema })
+  .strict();
+export type TicketSubscription = z.infer<typeof ticketSubscriptionSchema>;
+
+export const ticketSubscriptionAckSchema = z.discriminatedUnion('ok', [
+  z.object({ ok: z.literal(true), ticketId: uuidSchema }).strict(),
+  z.object({ ok: z.literal(false), error: apiErrorSchema }).strict(),
+]);
+export type TicketSubscriptionAck = z.infer<typeof ticketSubscriptionAckSchema>;
+
+export const socketMessageCreatedSchema = messageSchema;
+export type SocketMessageCreated = z.infer<typeof socketMessageCreatedSchema>;
+
+export const socketDraftUpdatedSchema = draftSchema;
+export type SocketDraftUpdated = z.infer<typeof socketDraftUpdatedSchema>;
