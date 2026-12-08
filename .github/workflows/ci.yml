@@ -107,6 +107,19 @@ jobs:
             EVENTS_TEST_REDIS_CONTAINER="$(pnpm --silent infra:compose ps -q redis)" \
             pnpm --filter @support-desk/api run test:events
 
+      - name: Verify AI jobs, RAG and MCP
+        run: |
+          set -a
+          . ./.env
+          set +a
+          REST_TEST_DATABASE_URL="$API_DATABASE_URL" \
+            REST_TEST_MIGRATION_URL="$API_MIGRATION_DATABASE_URL" \
+            REST_TEST_REDIS_URL="$REDIS_URL" \
+            EVENTS_TEST_WORKER_DATABASE_URL="$WORKER_DATABASE_URL" \
+            EVENTS_TEST_WORKER_MIGRATION_URL="$WORKER_MIGRATION_DATABASE_URL" \
+            EVENTS_TEST_KAFKA_BROKERS="$KAFKA_BROKERS" \
+            pnpm --filter @support-desk/api run test:ai
+
       - name: Show PostgreSQL logs on failure
         if: failure() && steps.bootstrap.outcome != 'skipped'
         run: pnpm infra:compose logs postgres redis kafka

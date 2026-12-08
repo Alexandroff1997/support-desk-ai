@@ -1,0 +1,584 @@
+const assert = require('node:assert/strict');
+const { spawn } = require('node:child_process');
+const { randomUUID } = require('node:crypto');
+const events = require('node:events');
+const { createServer } = require('node:http');
+const { setTimeout: delay } = require('node:timers/promises');
+const { test } = require('node:test');
+const { NestFactory } = require('@nestjs/core');
+const { Kafka, logLevel } = require('kafkajs');
+const request = require('supertest');
+const { DataSource } = require('typeorm');
+const { kafkaTopics } = require('@support-desk/contracts');
+const {
+  FixtureAssistantModel,
+  OpenAiAssistantModel,
+} = require('../../assistant-worker/dist/modules/assistant-worker/assistant-model');
+const {
+  indexFixturePolicies,
+  KnowledgeRepository,
+} = require('../../assistant-worker/dist/modules/assistant-worker/knowledge');
+const {
+  DraftJobRepository,
+} = require('../../assistant-worker/dist/modules/assistant-worker/draft-job.repository');
+
+const apiUrl = process.env.REST_TEST_DATABASE_URL;
+const apiMigrator = process.env.REST_TEST_MIGRATION_URL;
+const workerUrl = process.env.EVENTS_TEST_WORKER_DATABASE_URL;
+const workerMigrator = process.env.EVENTS_TEST_WORKER_MIGRATION_URL;
+const brokers = process.env.EVENTS_TEST_KAFKA_BROKERS;
+const redisUrl = process.env.REST_TEST_REDIS_URL;
+assert.ok(
+  apiUrl && apiMigrator && workerUrl && workerMigrator && brokers && redisUrl,
+  'Set the test database URLs and Kafka brokers for a disposable Compose project',
+);
+
+const token =
+  randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
+const origin = 'http://localhost:3000';
+Object.assign(process.env, {
+  NODE_ENV: 'test',
+  API_DATABASE_URL: apiUrl,
+  REDIS_URL: redisUrl,
+  API_ALLOWED_ORIGINS: origin,
+  KAFKA_BROKERS: brokers,
+  KAFKAJS_LOG_LEVEL: 'NOTHING',
+  ASSISTANT_API_TOKEN: token,
+  DEMO_SEED: '1',
+});
+
+const { AppModule } = require('../dist/app.module');
+const { seedDemo } = require('../dist/seed');
+const {
+  createDataSourceOptions,
+} = require('../dist/platform/db/data-source.options');
+const {
+  RealtimeAdapter,
+} = require('../dist/modules/realtime/realtime.adapter');
+
+async function eventually(check, timeout = 35_000) {
+  const deadline = Date.now() + timeout;
+  let error;
+  do {
+    try {
+      return await check();
+    } catch (failure) {
+      error = failure;
+      await delay(100);
+    }
+  } while (Date.now() < deadline);
+  throw error;
+}
+
+async function listen(server) {
+  server.listen(0, '127.0.0.1');
+  await events.once(server, 'listening');
+  return `http://127.0.0.1:${server.address().port}`;
+}
+
+async function close(server) {
+  server.closeAllConnections();
+  await new Promise((resolve) => server.close(resolve));
+}
+
+async function jsonBody(request) {
+  let body = '';
+  for await (const chunk of request) body += chunk;
+  return JSON.parse(body);
+}
+
+void test(
+  'recovers AI leases and delivers grounded drafts through Support API and MCP',
+  { timeout: 165_000 },
+  async (t) => {
+    const apiDb = await new DataSource(
+      createDataSourceOptions(apiMigrator),
+    ).initialize();
+    t.after(() => apiDb.destroy());
+    const aiDb = await new DataSource({
+      ...createDataSourceOptions(workerMigrator),
+      schema: 'ai',
+    }).initialize();
+    t.after(() => aiDb.destroy());
+    await seedDemo();
+    await apiDb.query('DELETE FROM support.auth_login_limits');
+    const fixture = new FixtureAssistantModel();
+    const aiPg = { getDataSource: async () => aiDb };
+    const jobs = new DraftJobRepository(aiPg);
+    const knowledge = new KnowledgeRepository(aiPg);
+    assert.equal(await indexFixturePolicies(aiDb, fixture), 7);
+    assert.equal(await indexFixturePolicies(aiDb, fixture), 7);
+
+    for (const [question, source] of [
+      ['Сколько занимает доставка посылки?', 'shipping-times'],
+      ['Как оформить возврат?', 'returns-window'],
+      ['Не проходит оплата картой', 'payment-card'],
+      ['Есть ли гарантия?', 'warranty-claim'],
+    ]) {
+      const rows = await knowledge.find(fixture, question);
+      assert.ok(rows.some((row) => row.sourceId === source));
+    }
+    assert.equal(
+      (await knowledge.find(fixture, 'Статус заказа и срок доставки')).length,
+      3,
+    );
+    assert.deepEqual(
+      await knowledge.find(fixture, 'Сколько спутников у Юпитера?'),
+      [],
+    );
+
+    const probes = [randomUUID(), randomUUID()];
+    await aiDb.query(
+      `INSERT INTO ai.draft_jobs (source_message_id, event_id, ticket_id, payload, available_at)
+       VALUES ($1, $3, $4, '{}', '2000-01-01'), ($2, $5, $4, '{}', '2000-01-02')`,
+      [...probes, randomUUID(), randomUUID(), randomUUID()],
+    );
+    const lock = aiDb.createQueryRunner();
+    await lock.startTransaction();
+    try {
+      await lock.query(
+        'SELECT 1 FROM ai.draft_jobs WHERE source_message_id = $1 FOR UPDATE',
+        [probes[0]],
+      );
+      const unlocked = await jobs.claim();
+      assert.equal(unlocked?.sourceMessageId, probes[1]);
+      await aiDb.query(
+        "ALTER TABLE ai.draft_outbox ADD CONSTRAINT assistant_test_rollback CHECK (payload->'payload'->>'text' <> 'Rollback probe')",
+      );
+      try {
+        const draftId = randomUUID();
+        await assert.rejects(
+          jobs.complete(
+            unlocked,
+            {
+              id: draftId,
+              sourceMessageId: probes[1],
+              text: 'Rollback probe',
+              createdAt: new Date().toISOString(),
+            },
+            { probe: true },
+          ),
+          /assistant_test_rollback/,
+        );
+        const [row] = await aiDb.query(
+          'SELECT status, lease_token, result FROM ai.draft_jobs WHERE source_message_id = $1',
+          [probes[1]],
+        );
+        assert.deepEqual(row, {
+          status: 'processing',
+          lease_token: unlocked.leaseToken,
+          result: null,
+        });
+        assert.deepEqual(
+          await aiDb.query('SELECT id FROM ai.drafts WHERE id = $1', [draftId]),
+          [],
+        );
+      } finally {
+        await aiDb.query(
+          'ALTER TABLE ai.draft_outbox DROP CONSTRAINT assistant_test_rollback',
+        );
+      }
+    } finally {
+      await lock.rollbackTransaction();
+      await lock.release();
+      await aiDb.query(
+        'DELETE FROM ai.draft_jobs WHERE source_message_id = ANY($1::uuid[])',
+        [probes],
+      );
+    }
+
+    const api = await NestFactory.create(AppModule, {
+      logger: false,
+      abortOnError: false,
+    });
+    api.useWebSocketAdapter(new RealtimeAdapter(api, [origin]));
+    await api.listen(0, '127.0.0.1');
+    const baseUrl = await api.getUrl();
+    const http = request(api.getHttpServer());
+    const producer = new Kafka({
+      brokers: brokers.split(','),
+      logLevel: logLevel.NOTHING,
+    }).producer({ allowAutoTopicCreation: false });
+
+    let pausedSource;
+    let failToolFor;
+    const toolCalls = new Map();
+    const proxy = createServer(async (req, res) => {
+      try {
+        if (pausedSource && req.url.includes(pausedSource)) return;
+        const body = req.method === 'POST' ? await jsonBody(req) : undefined;
+        if (
+          req.url === '/internal/assistant/mcp' &&
+          body?.method === 'tools/call'
+        ) {
+          const source = req.headers['x-source-message-id'];
+          toolCalls.set(source, (toolCalls.get(source) ?? 0) + 1);
+          if (source === failToolFor && toolCalls.get(source) === 1) {
+            res.writeHead(503).end();
+            return;
+          }
+        }
+        const headers = { ...req.headers };
+        delete headers.host;
+        delete headers['content-length'];
+        delete headers.connection;
+        const upstream = await fetch(new URL(req.url, baseUrl), {
+          method: req.method,
+          headers,
+          body: JSON.stringify(body),
+        });
+        res.writeHead(upstream.status, {
+          'Content-Type': upstream.headers.get('content-type') || 'text/plain',
+        });
+        res.end(Buffer.from(await upstream.arrayBuffer()));
+      } catch {
+        res.writeHead(500).end();
+      }
+    });
+    const proxyUrl = await listen(proxy);
+    let providerFailures = 0;
+    const provider = createServer(async (req, res) => {
+      try {
+        const body = await jsonBody(req);
+        if (providerFailures > 0 && req.url === '/v1/embeddings') {
+          providerFailures--;
+          res.writeHead(503).end();
+          return;
+        }
+        const result =
+          req.url === '/v1/embeddings'
+            ? { data: [{ embedding: await fixture.embed(body.input) }] }
+            : {
+                choices: [
+                  {
+                    finish_reason: 'stop',
+                    message: {
+                      content: JSON.stringify({
+                        text: 'Проверьте лимит карты и подтверждение в приложении банка.',
+                        citationIds: ['payment-card'],
+                      }),
+                    },
+                  },
+                ],
+              };
+        res
+          .writeHead(200, { 'Content-Type': 'application/json' })
+          .end(JSON.stringify(result));
+      } catch {
+        res.writeHead(500).end();
+      }
+    });
+    const providerUrl = await listen(provider);
+    const children = [];
+    async function startWorker(env = {}) {
+      const reservation = createServer();
+      const workerUrlForPort = await listen(reservation);
+      await close(reservation);
+      const child = spawn(
+        process.execPath,
+        ['../../apps/assistant-worker/dist/main.js'],
+        {
+          env: {
+            ...process.env,
+            WORKER_DATABASE_URL: workerUrl,
+            WORKER_PORT: new URL(workerUrlForPort).port,
+            ASSISTANT_API_URL: proxyUrl,
+            AI_MODE: 'fixture',
+            ...env,
+          },
+          stdio: ['ignore', 'ignore', 'pipe'],
+        },
+      );
+      child.stderr
+        .setEncoding('utf8')
+        .on('data', (data) => t.diagnostic(data.trim()));
+      children.push(child);
+      return child;
+    }
+
+    async function stopWorker(child, signal = 'SIGTERM') {
+      if (child.exitCode !== null || child.signalCode !== null) return;
+      const stopped = events.once(child, 'exit');
+      child.kill(signal);
+      const ended = await Promise.race([
+        stopped.then(() => true),
+        delay(15_000, false, { ref: false }),
+      ]);
+      if (!ended) {
+        child.kill('SIGKILL');
+        await stopped;
+        assert.fail('Worker did not stop after SIGTERM');
+      }
+    }
+
+    t.after(async () => {
+      for (const child of children) await stopWorker(child);
+      await Promise.all([
+        producer.disconnect(),
+        close(proxy),
+        close(provider),
+        api.close(),
+      ]);
+    });
+
+    async function login(name) {
+      const response = await http
+        .post('/api/auth/login')
+        .set('Origin', origin)
+        .send({
+          email: name + '@example.test',
+          password: process.env.DEMO_PASSWORD ?? 'SupportDeskDemo123!',
+        })
+        .expect(200);
+      return response.headers['set-cookie'][0].split(';')[0];
+    }
+
+    const customer = await login('customer1');
+    const outsider = await login('customer2');
+    const agent = await login('agent1');
+    const post = (url, cookie) =>
+      http.post(url).set('Origin', origin).set('Cookie', cookie);
+    const get = (url, cookie) => http.get(url).set('Cookie', cookie);
+    async function ticket(owner, orderNumber) {
+      const { body } = await post('/api/tickets', owner)
+        .send({
+          subject: 'Assistant integration',
+          description: 'Check accurate drafted replies',
+          orderNumber,
+        })
+        .expect(201);
+      const path = '/api/tickets/' + body.id;
+      await post(path + '/claim', agent).expect(200);
+      return { id: body.id, path };
+    }
+
+    async function send(ticket, cookie, text) {
+      const { body } = await post(ticket.path + '/messages', cookie)
+        .send({ clientMessageId: randomUUID(), text })
+        .expect(201);
+      return body;
+    }
+
+    async function job(sourceMessageId) {
+      const [row] = await aiDb.query(
+        'SELECT * FROM ai.draft_jobs WHERE source_message_id = $1',
+        [sourceMessageId],
+      );
+      return row;
+    }
+
+    function awaitDraft(ticket, message) {
+      return eventually(async () => {
+        const { body } = await get(ticket.path + '/draft', agent).expect(200);
+        if (body.draft?.sourceMessageId !== message.id) {
+          const row = await job(message.id);
+          assert.fail(
+            `Draft pending: job ${row?.status ?? 'missing'}, attempts ${row?.attempts ?? 0}, failure ${row?.failure_code ?? 'none'}`,
+          );
+        }
+        return body.draft;
+      });
+    }
+
+    const owned = await ticket(customer, 1042);
+    const trigger = await send(
+      owned,
+      customer,
+      'Какой статус заказа 1042 и когда будет доставка?',
+    );
+    const contextUrl = '/internal/assistant/tickets/' + owned.id + '/context';
+    await get(contextUrl + '?sourceMessageId=' + trigger.id, agent).expect(401);
+    const mcp = await http
+      .post('/internal/assistant/mcp')
+      .set('Accept', 'application/json, text/event-stream')
+      .set('Authorization', 'Bearer ' + token)
+      .set('X-Ticket-Id', owned.id)
+      .set('X-Source-Message-Id', trigger.id)
+      .send({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: {
+          name: 'getOrderStatus',
+          arguments: { orderNumber: 1042 },
+        },
+      })
+      .expect(200);
+    assert.deepEqual(mcp.body.result?.structuredContent, {
+      orderNumber: 1042,
+      status: 'shipped',
+    });
+    pausedSource = trigger.id;
+    const abandoned = await startWorker();
+    const old = await eventually(async () => {
+      const row = await job(trigger.id);
+      assert.equal(row?.status, 'processing');
+      return row;
+    });
+    await stopWorker(abandoned, 'SIGKILL');
+    pausedSource = undefined;
+    await aiDb.query(
+      "UPDATE ai.draft_jobs SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE source_message_id = $1",
+      [trigger.id],
+    );
+    assert.equal(
+      await jobs.complete(
+        {
+          sourceMessageId: trigger.id,
+          ticketId: owned.id,
+          leaseToken: old.lease_token,
+          attempts: 1,
+          payload: old.payload,
+        },
+        {
+          id: randomUUID(),
+          sourceMessageId: trigger.id,
+          text: 'Expired result',
+          createdAt: new Date().toISOString(),
+        },
+        {},
+      ),
+      false,
+    );
+
+    const worker = await startWorker();
+    const draft = await awaitDraft(owned, trigger);
+    assert.match(draft.text, /Заказ №1042 отправлен/u);
+    assert.ok(draft.citations.length > 0);
+    assert.equal((await job(trigger.id)).attempts, 2);
+    assert.equal(toolCalls.get(trigger.id), 1);
+    assert.deepEqual((await job(trigger.id)).result.order, {
+      orderNumber: 1042,
+      status: 'shipped',
+    });
+    await get(owned.path + '/draft', customer).expect(403);
+
+    const draftOutbox = await eventually(async () => {
+      const [row] = await aiDb.query(
+        "SELECT event_id, payload, published_at FROM ai.draft_outbox WHERE payload->'payload'->>'id' = $1",
+        [draft.id],
+      );
+      assert.ok(row?.published_at);
+      return row;
+    });
+    await producer.connect();
+    const produce = (payload) =>
+      producer.send({
+        topic: kafkaTopics.draftReady,
+        messages: [{ key: owned.id, value: JSON.stringify(payload) }],
+      });
+    await produce(draftOutbox.payload);
+    const reply = await send(owned, agent, draft.text);
+    const lateEvent = { ...draftOutbox.payload, eventId: randomUUID() };
+    await produce(lateEvent);
+    await eventually(async () => {
+      const rows = await apiDb.query(
+        'SELECT event_id FROM support.kafka_inbox WHERE event_id = ANY($1::uuid[])',
+        [[draftOutbox.event_id, lateEvent.eventId]],
+      );
+      assert.equal(rows.length, 2);
+    });
+    const [saved] = await apiDb.query(
+      'SELECT id FROM support.ticket_drafts WHERE ticket_id = $1',
+      [owned.id],
+    );
+    assert.equal(saved.id, draft.id);
+    await get(owned.path + '/draft', agent).expect(200, { draft: null });
+    const { body: history } = await get(
+      owned.path + '/messages',
+      customer,
+    ).expect(200);
+    assert.deepEqual(
+      history.items.map((message) => message.id),
+      [trigger.id, reply.id],
+    );
+    const { body: context } = await http
+      .get(contextUrl)
+      .query({ sourceMessageId: trigger.id })
+      .set('Authorization', 'Bearer ' + token)
+      .expect(200);
+    assert.equal(context.triggerSeq, trigger.seq);
+    assert.deepEqual(
+      context.messages.map((message) => message.id),
+      [trigger.id],
+    );
+
+    const foreign = await ticket(outsider);
+    const foreignMessage = await send(foreign, outsider, 'Где заказ 1042?');
+    assert.match(
+      (await awaitDraft(foreign, foreignMessage)).text,
+      /Не удалось найти/u,
+    );
+    assert.deepEqual((await job(foreignMessage.id)).result.order, {
+      code: 'ORDER_NOT_FOUND',
+    });
+    await http
+      .get(contextUrl)
+      .query({ sourceMessageId: foreignMessage.id })
+      .set('Authorization', 'Bearer ' + token)
+      .expect(404);
+
+    await stopWorker(worker);
+    const retriedToolTicket = await ticket(customer, 1042);
+    const retryTool = await send(
+      retriedToolTicket,
+      customer,
+      'Где заказ 1042?',
+    );
+    failToolFor = retryTool.id;
+    const retryWorker = await startWorker();
+    assert.match(
+      (await awaitDraft(retriedToolTicket, retryTool)).text,
+      /отправлен/u,
+    );
+    assert.equal((await job(retryTool.id)).attempts, 2);
+    assert.equal(toolCalls.get(retryTool.id), 2);
+    const unrelated = await send(
+      foreign,
+      outsider,
+      'Сколько спутников у Юпитера?',
+    );
+    const unsourced = await awaitDraft(foreign, unrelated);
+    assert.deepEqual(unsourced.citations, []);
+    assert.match(unsourced.text, /Уточните/u);
+    await stopWorker(retryWorker);
+
+    const stubKey = 'local-integration-test';
+    await indexFixturePolicies(
+      aiDb,
+      new OpenAiAssistantModel(stubKey, 'fixture-chat', providerUrl + '/v1/'),
+    );
+    const payment = await send(
+      foreign,
+      outsider,
+      'Почему не проходит оплата картой?',
+    );
+    providerFailures = 1;
+    await startWorker({
+      AI_MODE: 'openai',
+      OPENAI_API_KEY: stubKey,
+      AI_OPENAI_BASE_URL: providerUrl + '/v1/',
+    });
+    const paymentDraft = await awaitDraft(foreign, payment);
+    assert.deepEqual(
+      paymentDraft.citations.map((citation) => citation.sourceId),
+      ['payment-card'],
+    );
+    assert.equal((await job(payment.id)).attempts, 2);
+
+    providerFailures = 3;
+    const unavailable = await send(
+      foreign,
+      outsider,
+      'Платёж всё ещё не проходит',
+    );
+    await eventually(async () => {
+      const failed = await job(unavailable.id);
+      assert.equal(failed?.status, 'failed');
+      assert.equal(failed.attempts, 3);
+      assert.equal(failed.result, null);
+      assert.equal(failed.failure_code, 'Provider HTTP 503');
+    });
+    await get(foreign.path + '/draft', agent).expect(200, { draft: null });
+  },
+);

@@ -1,0 +1,918 @@
+{
+  "info": {
+    "name": "Support Desk AI · Worker, RAG и MCP",
+    "description": "Запусти API и worker в режиме fixture с общим ASSISTANT_API_TOKEN. Примени миграции, демо seed и pnpm ai:index. Выполни папки по порядку в Collection Runner. Коллекция создаёт две заявки. Восстановление lease и временные сбои проверяет pnpm --filter @support-desk/api run test:ai.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3001",
+      "type": "string"
+    },
+    {
+      "key": "origin",
+      "value": "http://localhost:3000",
+      "type": "string"
+    },
+    {
+      "key": "demoPassword",
+      "value": "SupportDeskDemo123!",
+      "type": "string"
+    },
+    {
+      "key": "customerEmail",
+      "value": "customer1@example.test",
+      "type": "string"
+    },
+    {
+      "key": "agentEmail",
+      "value": "agent1@example.test",
+      "type": "string"
+    },
+    {
+      "key": "outsiderEmail",
+      "value": "customer2@example.test",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Заказ 1042 и черновик со ссылками",
+      "item": [
+        {
+          "name": "Войти владельцем заказа",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('customerEmail'), password: pm.variables.get('demoPassword')",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.test('Session cookie issued', () => {",
+                  "  const cookie = /^sid=([^;]+)/.exec(pm.response.headers.get('Set-Cookie') || '');",
+                  "  pm.expect(cookie).not.to.eql(null);",
+                  "  pm.collectionVariables.set('customerSid', cookie[1]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Войти вторым клиентом",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('outsiderEmail'), password: pm.variables.get('demoPassword')",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.test('Session cookie issued', () => {",
+                  "  const cookie = /^sid=([^;]+)/.exec(pm.response.headers.get('Set-Cookie') || '');",
+                  "  pm.expect(cookie).not.to.eql(null);",
+                  "  pm.collectionVariables.set('outsiderSid', cookie[1]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Войти оператором",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{{loginBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('loginBody', JSON.stringify({",
+                  "  email: pm.variables.get('agentEmail'), password: pm.variables.get('demoPassword')",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) pm.test('Session cookie issued', () => {",
+                  "  const cookie = /^sid=([^;]+)/.exec(pm.response.headers.get('Set-Cookie') || '');",
+                  "  pm.expect(cookie).not.to.eql(null);",
+                  "  pm.collectionVariables.set('agentSid', cookie[1]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Создать заявку с заказом 1042",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Проверка AI-помощника\",\n  \"description\": \"Проверка документации и статуса заказа\",\n  \"orderNumber\": 1042\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('ticketId', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Назначить заявку оператору",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/claim"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Спросить о статусе и доставке",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{{messageBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('messageBody', JSON.stringify({",
+                  "  clientMessageId: pm.variables.replaceIn('{{$guid}}'), text: \"Какой статус заказа 1042 и когда будет доставка?\"",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('firstMessage', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Сессия оператора не даёт доступа к внутреннему API",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/internal/assistant/tickets/{{ticketId}}/context?sourceMessageId={{firstMessage}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 401', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Получить черновик с подтверждённым статусом",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/draft",
+            "description": "Executor ждёт актуальный черновик до 30 секунд."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const source = pm.collectionVariables.get('firstMessage');",
+                  "  const check = (draft, retries) => {",
+                  "    if (draft && draft.sourceMessageId === source) {",
+                  "      pm.test('Draft matches the source message', () => {",
+                  "        pm.expect(draft.text).to.include('Заказ №1042 отправлен');",
+                  "        pm.expect(draft.citations.map(citation => citation.sourceId)).to.include('orders-status');",
+                  "        pm.collectionVariables.set('draftText', draft.text);",
+                  "      });",
+                  "      return;",
+                  "    }",
+                  "    if (!retries) {",
+                  "      pm.test('A current draft was generated', () => pm.expect(draft && draft.sourceMessageId).to.eql(source));",
+                  "      return;",
+                  "    }",
+                  "    setTimeout(() => pm.sendRequest({",
+                  "      url: pm.variables.replaceIn(pm.request.url.toString()),",
+                  "      method: 'GET',",
+                  "      header: { Cookie: 'sid=' + pm.collectionVariables.get('agentSid') }",
+                  "    }, (error, response) => {",
+                  "      const next = !error && response.code === 200 ? response.json().draft : null;",
+                  "      check(next, retries - 1);",
+                  "    }), 500);",
+                  "  };",
+                  "  check(pm.response.json().draft, 60);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиенту недоступен черновик",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/draft"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 403', () => pm.response.to.have.status(403));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Черновик не попал в чат автоматически",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Only the source message is visible', () => pm.expect(pm.response.json().items.map(item => item.id)).to.eql([pm.collectionVariables.get('firstMessage')]));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отправить ответ от имени оператора",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{{messageBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('messageBody', JSON.stringify({",
+                  "  clientMessageId: pm.variables.replaceIn('{{$guid}}'), text: pm.collectionVariables.get('draftText')",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('replyMessage', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Клиент видит отправленный оператором ответ",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{ticketId}}/messages"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "pm.test('The agent published the reply', () => {",
+                  "  const [question, reply] = pm.response.json().items;",
+                  "  pm.expect(question.id).to.eql(pm.collectionVariables.get('firstMessage'));",
+                  "  pm.expect(reply.id).to.eql(pm.collectionVariables.get('replyMessage'));",
+                  "  pm.expect(reply.authorRole).to.eql('agent');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 · Чужой заказ и вопрос без источника",
+      "item": [
+        {
+          "name": "Создать заявку второго клиента",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{outsiderSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subject\": \"Проверка AI-помощника\",\n  \"description\": \"Проверка документации и статуса заказа\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('foreignTicket', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Спросить о чужом заказе",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{outsiderSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{foreignTicket}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{{messageBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('messageBody', JSON.stringify({",
+                  "  clientMessageId: pm.variables.replaceIn('{{$guid}}'), text: \"Где заказ 1042?\"",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('foreignMessage', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Чужой статус не раскрывается",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{foreignTicket}}/draft",
+            "description": "Executor ждёт актуальный черновик до 30 секунд."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const source = pm.collectionVariables.get('foreignMessage');",
+                  "  const check = (draft, retries) => {",
+                  "    if (draft && draft.sourceMessageId === source) {",
+                  "      pm.test('Draft matches the source message', () => {",
+                  "        pm.expect(draft.text).to.include('Не удалось найти этот заказ среди ваших заказов');",
+                  "        pm.expect(draft.text).not.to.include('отправлен');",
+                  "      });",
+                  "      return;",
+                  "    }",
+                  "    if (!retries) {",
+                  "      pm.test('A current draft was generated', () => pm.expect(draft && draft.sourceMessageId).to.eql(source));",
+                  "      return;",
+                  "    }",
+                  "    setTimeout(() => pm.sendRequest({",
+                  "      url: pm.variables.replaceIn(pm.request.url.toString()),",
+                  "      method: 'GET',",
+                  "      header: { Cookie: 'sid=' + pm.collectionVariables.get('agentSid') }",
+                  "    }, (error, response) => {",
+                  "      const next = !error && response.code === 200 ? response.json().draft : null;",
+                  "      check(next, retries - 1);",
+                  "    }), 500);",
+                  "  };",
+                  "  check(pm.response.json().draft, 60);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Задать вопрос без подходящего источника",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{outsiderSid}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{foreignTicket}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{{messageBody}}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.variables.set('messageBody', JSON.stringify({",
+                  "  clientMessageId: pm.variables.replaceIn('{{$guid}}'), text: \"Сколько спутников у Юпитера?\"",
+                  "}));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 201', () => pm.response.to.have.status(201));",
+                  "if (pm.response.code === 201) pm.collectionVariables.set('unknownMessage', pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Черновик запрашивает уточнение",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/tickets/{{foreignTicket}}/draft",
+            "description": "Executor ждёт актуальный черновик до 30 секунд."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 200', () => pm.response.to.have.status(200));",
+                  "if (pm.response.code === 200) {",
+                  "  const source = pm.collectionVariables.get('unknownMessage');",
+                  "  const check = (draft, retries) => {",
+                  "    if (draft && draft.sourceMessageId === source) {",
+                  "      pm.test('Draft matches the source message', () => {",
+                  "        pm.expect(draft.citations).to.eql([]);",
+                  "        pm.expect(draft.text).to.include('Уточните');",
+                  "      });",
+                  "      return;",
+                  "    }",
+                  "    if (!retries) {",
+                  "      pm.test('A current draft was generated', () => pm.expect(draft && draft.sourceMessageId).to.eql(source));",
+                  "      return;",
+                  "    }",
+                  "    setTimeout(() => pm.sendRequest({",
+                  "      url: pm.variables.replaceIn(pm.request.url.toString()),",
+                  "      method: 'GET',",
+                  "      header: { Cookie: 'sid=' + pm.collectionVariables.get('agentSid') }",
+                  "    }, (error, response) => {",
+                  "      const next = !error && response.code === 200 ? response.json().draft : null;",
+                  "      check(next, retries - 1);",
+                  "    }), 500);",
+                  "  };",
+                  "  check(pm.response.json().draft, 60);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Выйти оператором",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{agentSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Выйти владельцем заказа",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{customerSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Выйти вторым клиентом",
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          },
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Origin",
+                "value": "{{origin}}"
+              },
+              {
+                "key": "Cookie",
+                "value": "sid={{outsiderSid}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/logout"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('HTTP 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

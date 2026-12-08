@@ -66,11 +66,17 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 | Топик из `kafkaTopics` | Схема | Поля `payload` |
 | --- | --- | --- |
 | `support.message.created.v1` | `kafkaMessageCreatedSchema` | `id`, `authorId`, `authorRole`, `text`, `createdAt` |
-| `ai.draft.ready.v1` | `kafkaDraftReadySchema` | `id`, `sourceMessageId`, `text`, `createdAt` |
+| `ai.draft.ready.v1` | `kafkaDraftReadySchema` | `id`, `sourceMessageId`, `text`, `createdAt`, `citations?` |
 
 API записывает `support.message.created.v1` в outbox в транзакции с сообщением. Relay отправляет событие в Kafka с ключом `ticketId` и устанавливает `published_at` после подтверждения брокера. Доставка допускает повтор. Worker сохраняет запись inbox и задачу для генерации черновика в одной транзакции, а offset подтверждает после коммита. Для повреждённых событий inbox сохраняет причину отклонения перед подтверждением offset.
 
-API применяет `ai.draft.ready.v1`, если исходное сообщение остаётся последним в открытой заявке. Повторный event ID и устаревшие результаты не меняют проекцию. После нового сообщения или закрытия заявки REST возвращает `{ draft: null }`, пока актуального черновика нет. Worker готовит задачи для генерации черновиков на следующем этапе.
+Worker создаёт задачу на сообщение клиента, захватывает её на 30 секунд и делает до трёх попыток. Завершение под действующей арендой сохраняет результат, `Draft` и событие в AI outbox в одной транзакции. `citations` содержит до трёх объектов `{ sourceId, title }` из результатов поиска. Пустой массив означает отсутствие цитируемых правил. Поле может отсутствовать у событий, созданных до BE09.
+
+API применяет `ai.draft.ready.v1`, если исходное сообщение остаётся последним в открытой заявке. Повторный event ID и устаревшие результаты не меняют проекцию. После нового сообщения или закрытия заявки REST возвращает `{ draft: null }`, пока актуального черновика нет.
+
+## Внутренний API worker
+
+Обе ручки принимают `Authorization: Bearer <ASSISTANT_API_TOKEN>`. `GET /internal/assistant/tickets/:ticketId/context?sourceMessageId=…` определяет `triggerSeq` сервером по сообщению заявки и возвращает до 30 сообщений с `seq <= triggerSeq`. `POST /internal/assistant/mcp` принимает Streamable HTTP с заголовками `X-Ticket-Id` и `X-Source-Message-Id`. Аргумент `getOrderStatus` содержит только `orderNumber`. API возвращает `{ orderNumber, status }` либо `{ code: 'ORDER_NOT_FOUND' }` для отсутствующего или чужого заказа.
 
 ## Socket.IO
 

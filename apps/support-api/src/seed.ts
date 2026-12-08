@@ -59,9 +59,10 @@ export async function seedDemo(): Promise<void> {
          ON CONFLICT (id) DO NOTHING`,
       );
       await manager.query(
-        `INSERT INTO support.orders (number, customer_id)
-         SELECT 1042, id FROM support.users WHERE email = $1 AND role = 'customer'
-         ON CONFLICT (number) DO NOTHING`,
+        `INSERT INTO support.orders (number, customer_id, status)
+         SELECT 1042, id, 'shipped' FROM support.users WHERE email = $1 AND role = 'customer'
+         ON CONFLICT (number) DO UPDATE SET status = 'shipped'
+         WHERE support.orders.customer_id = EXCLUDED.customer_id`,
         [demoAccounts[0].email],
       );
       const orders = await manager.query<unknown[]>(

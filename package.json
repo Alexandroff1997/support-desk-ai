@@ -9,6 +9,7 @@
     "db:bootstrap": "pnpm infra:compose exec -T postgres sh -ec ': \"${SUPPORT_RUNTIME_PASSWORD:?}\" \"${SUPPORT_MIGRATOR_PASSWORD:?}\" \"${AI_RUNTIME_PASSWORD:?}\" \"${AI_MIGRATOR_PASSWORD:?}\"; exec psql -X -v ON_ERROR_STOP=1 -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\" -f -' < infra/postgres/bootstrap.sql",
     "migrate": "pnpm --filter @support-desk/api --filter @support-desk/worker run build && pnpm --filter @support-desk/api run migrate && pnpm --filter @support-desk/worker run migrate",
     "seed": "pnpm --filter @support-desk/api run build && pnpm --filter @support-desk/api run seed",
+    "ai:index": "pnpm --filter @support-desk/worker run build && pnpm --filter @support-desk/worker run ai:index",
     "dev:api": "pnpm --filter @support-desk/api run start:dev",
     "dev:worker": "pnpm --filter @support-desk/worker run start:dev",
     "lint:commits": "commitlint"

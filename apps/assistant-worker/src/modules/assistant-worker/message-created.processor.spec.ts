@@ -18,13 +18,18 @@ describe('MessageCreatedProcessor', () => {
   };
 
   function createProcessor(queryResults: unknown[][] = [[]]) {
-    const query = jest.fn().mockImplementation(() => queryResults.shift() ?? []);
+    const query = jest
+      .fn()
+      .mockImplementation(() => queryResults.shift() ?? []);
     const dataSource = {
-      transaction: jest.fn(async (callback: (manager: { query: typeof query }) => unknown) =>
-        callback({ query }),
+      transaction: jest.fn(
+        async (callback: (manager: { query: typeof query }) => unknown) =>
+          callback({ query }),
       ),
     };
-    const pgService = { getDataSource: jest.fn().mockResolvedValue(dataSource) };
+    const pgService = {
+      getDataSource: jest.fn().mockResolvedValue(dataSource),
+    };
     return {
       processor: new MessageCreatedProcessor(pgService as unknown as PgService),
       query,
@@ -34,7 +39,10 @@ describe('MessageCreatedProcessor', () => {
   }
 
   it('stores the inbox record and draft job in one transaction for a valid event', async () => {
-    const { processor, query, dataSource } = createProcessor([[{ event_id: event.eventId }], []]);
+    const { processor, query, dataSource } = createProcessor([
+      [{ event_id: event.eventId }],
+      [],
+    ]);
 
     await processor.process(
       topic,
@@ -58,10 +66,22 @@ describe('MessageCreatedProcessor', () => {
   it('durably records malformed messages as rejected inbox entries', async () => {
     const { processor, query } = createProcessor();
 
-    await processor.process(topic, 0, '12', Buffer.from(event.ticketId), Buffer.from('{'));
+    await processor.process(
+      topic,
+      0,
+      '12',
+      Buffer.from(event.ticketId),
+      Buffer.from('{'),
+    );
 
     expect(query).toHaveBeenCalledTimes(1);
-    expect(query.mock.calls[0][1]).toEqual([topic, 0, '12', null, expect.stringContaining('JSON')]);
+    expect(query.mock.calls[0][1]).toEqual([
+      topic,
+      0,
+      '12',
+      null,
+      expect.stringContaining('JSON'),
+    ]);
   });
 
   it('rejects a valid event whose Kafka key does not exactly match ticketId', async () => {
@@ -96,6 +116,25 @@ describe('MessageCreatedProcessor', () => {
       Buffer.from(JSON.stringify(event)),
     );
 
+    expect(query).toHaveBeenCalledTimes(1);
+  });
+
+  it('records operator replies without requesting another draft', async () => {
+    const { processor, query } = createProcessor([
+      [{ event_id: event.eventId }],
+    ]);
+    await processor.process(
+      topic,
+      0,
+      '12',
+      Buffer.from(event.ticketId),
+      Buffer.from(
+        JSON.stringify({
+          ...event,
+          payload: { ...event.payload, authorRole: 'agent' },
+        }),
+      ),
+    );
     expect(query).toHaveBeenCalledTimes(1);
   });
 });

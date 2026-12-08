@@ -2,7 +2,7 @@ name: support-desk-ai-dev
 
 services:
   postgres:
-    image: postgres:17.12-bookworm
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
     environment:
       POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB in .env}
       POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER in .env}

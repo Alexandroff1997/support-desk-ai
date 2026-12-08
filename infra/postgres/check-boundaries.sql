@@ -6,6 +6,11 @@ BEGIN
      OR (SELECT count(*) FROM ai.typeorm_migrations WHERE name = 'GrantAiRuntimePrivileges1796688000000') <> 1 THEN
     RAISE EXCEPTION 'Expected both schema migrations exactly once';
   END IF;
+  IF NOT EXISTS (SELECT FROM pg_extension WHERE extname = 'vector')
+     OR NOT has_schema_privilege('ai_runtime', 'extensions', 'USAGE')
+     OR has_schema_privilege('support_runtime', 'extensions', 'USAGE') THEN
+    RAISE EXCEPTION 'Unexpected access to pgvector';
+  END IF;
 END
 $$;
 

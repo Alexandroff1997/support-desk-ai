@@ -7,6 +7,7 @@ import { validateEnv } from './config/env.schema';
 import { AuthModule } from './modules/auth/auth.module';
 import { EventsModule } from './modules/events/events.module';
 import { HealthModule } from './modules/health/health.module';
+import { InternalModule } from './modules/internal/internal.module';
 import { MessagesModule } from './modules/messages/messages.module';
 import { RealtimeModule } from './modules/realtime/realtime.module';
 import { TicketsModule } from './modules/tickets/tickets.module';
@@ -22,6 +23,7 @@ import { RedisModule } from './platform/redis/redis.module';
       validate: validateEnv,
     }),
     HealthModule,
+    InternalModule,
     RedisModule,
     AuthModule,
     EventsModule,
