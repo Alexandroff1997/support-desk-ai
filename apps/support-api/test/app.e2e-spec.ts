@@ -63,7 +63,7 @@ describe('AppController (e2e)', () => {
 
   it('uses the same error contract for unknown routes', () => {
     return request(app.getHttpServer())
-      .get('/api/tickets')
+      .get('/api/unknown')
       .expect(404, { code: 'NOT_FOUND', message: 'Resource not found' });
   });
 
@@ -74,6 +74,18 @@ describe('AppController (e2e)', () => {
 
     expect(Object.keys(body.paths).sort()).toEqual([
       '/',
+      '/api/auth/login',
+      '/api/auth/logout',
+      '/api/categories',
+      '/api/me',
+      '/api/orders',
+      '/api/tickets',
+      '/api/tickets/mine',
+      '/api/tickets/queue',
+      '/api/tickets/{ticketId}',
+      '/api/tickets/{ticketId}/claim',
+      '/api/tickets/{ticketId}/close',
+      '/api/tickets/{ticketId}/messages',
       '/health/live',
       '/health/ready',
     ]);
@@ -106,6 +118,6 @@ describe('AppController (e2e)', () => {
   });
 
   afterEach(async () => {
-    await app.close();
+    await app?.close();
   });
 });

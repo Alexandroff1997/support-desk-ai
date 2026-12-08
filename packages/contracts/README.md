@@ -10,24 +10,34 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 
 ## HTTP API
 
-| Планируемый маршрут | Запрос | Успешный ответ |
+| Маршрут | Запрос | Успешный ответ |
 | --- | --- | --- |
 | `POST /api/auth/login` | JSON `{ email, password }` | `200` `{ user }` и `Set-Cookie` с `sid` |
+| `POST /api/auth/logout` | Cookie `sid` | `204`, сессия отозвана и cookie очищена |
 | `GET /api/me` | — | `200` `{ user }` |
-| `POST /api/tickets` | JSON `{ subject, description }` | `201` `Ticket` |
-| `GET /api/tickets` | Query `status?`, `cursor?`, `limit?` | `200` `{ items: TicketSummary[], nextCursor: UUID \| null }` |
+| `GET /api/categories` | — | `200` `{ items: [{ id, name }] }` |
+| `GET /api/orders` | — | `200` `{ items: [{ number, createdAt }] }` |
+| `POST /api/tickets` | JSON `{ subject, description, categoryId?, orderNumber? }` | `201` `Ticket` |
+| `GET /api/tickets`, `GET /api/tickets/mine`, `GET /api/tickets/queue` | Query `status?`, `cursor?`, `limit?` | `200` `{ items: TicketSummary[], nextCursor: UUID \| null }` |
 | `GET /api/tickets/:ticketId` | — | `200` `Ticket` |
-| `POST /api/tickets/:ticketId/messages` | JSON `{ text }` | `201` `Message` |
-| `GET /api/tickets/:ticketId/messages` | Query `before?` или `after?`, `limit?` | `200` `{ items: Message[], previousCursor: UUID \| null, nextCursor: UUID \| null }` |
-| `GET /api/tickets/:ticketId/draft` | — | `200` `{ draft: Draft \| null }` |
+| `POST /api/tickets/:ticketId/claim` | — | `200` `Ticket` в статусе `in_progress` |
+| `POST /api/tickets/:ticketId/close` | — | `200` `Ticket` в статусе `closed` |
+| `POST /api/tickets/:ticketId/messages` | JSON `{ clientMessageId, text }` | `201` `Message` |
+| `GET /api/tickets/:ticketId/messages` | Query `beforeSeq?` или `afterSeq?`, `limit?` | `200` `{ items: Message[], previousSeq: number \| null, nextSeq: number \| null }` |
+
+Запланированный `GET /api/tickets/:ticketId/draft` вернёт `200` с `{ draft: Draft | null }` для оператора.
 
 `loginRequestSchema` требует email длиной до 254 символов и пароль длиной 1–128 символов. Пробелы в пароле сохраняются. Тема заявки состоит из 1–160 символов. Описание заявки, текст сообщения и текст черновика состоят из 1–4000 символов. При создании заявки или сообщения пробелы по краям этих полей удаляются перед проверкой длины. Пользователь содержит UUID `id`, `email`, роль `customer` или `agent` и `displayName` длиной 1–120 либо `null`.
 
-У тикета есть UUID `id`, `customerId`, nullable UUID `assigneeId`, тема, статус `open`, `in_progress`, `resolved` или `closed`, а также UTC-времена `createdAt` и `updatedAt`. Полный тикет также содержит `description`. Сообщение содержит UUID `id`, `ticketId`, `authorId`, роль автора, `text` и `createdAt`. Черновик содержит UUID `id`, `ticketId`, `sourceMessageId`, `text` и `createdAt`.
+У тикета есть UUID `id`, `customerId`, поля `assigneeId` и `categoryId` формата UUID или `null`, целый `orderNumber` или `null`, тема, статус `open`, `in_progress`, `resolved` или `closed`, а также UTC-времена `createdAt` и `updatedAt`. Полный тикет также содержит `description`. Сообщение содержит UUID `id`, `ticketId`, `authorId`, `clientMessageId`, роль автора, номер `seq`, `text` и `createdAt`. Черновик содержит UUID `id`, `ticketId`, `sourceMessageId`, `text` и `createdAt`.
 
 Для списка тикетов `cursor` и `status` необязательны. Тикеты возвращаются от новых к старым по паре `createdAt, id`. `cursor` — UUID последнего тикета предыдущей страницы. При исчерпании списка `nextCursor` равен `null`.
 
-История сообщений возвращается по возрастанию `createdAt, id`. Без курсора выдаётся последняя страница. `before` запрашивает ближайшие сообщения перед указанным UUID, `after` — после него. Параметры взаимоисключающие. `previousCursor` указывает на первое сообщение страницы для следующего запроса `before`, `nextCursor` — на последнее для `after`. На соответствующих концах истории курсоры равны `null`. Обработчик проверяет принадлежность курсора тикету или отфильтрованному списку.
+`/mine` показывает заявки клиента или назначения оператора. `/queue` показывает оператору открытые заявки без назначения. Оператор занимает заявку через `claim` и закрывает только назначенную ему заявку. Неудачная гонка за назначение возвращает `409`.
+
+История возвращается по возрастанию `seq`, начиная с `1`. Без курсора выдаётся последняя страница. `beforeSeq` возвращает ближайшие сообщения со строго меньшим номером, `afterSeq` — со строго большим. `afterSeq=0` читает историю с начала. Параметры взаимоисключающие. `previousSeq` и `nextSeq` равны номеру соответствующего края страницы, если в этом направлении есть ещё данные, иначе `null`.
+
+`clientMessageId` — UUID, который клиент повторно отправляет при ретрае. Для того же автора и заявки совпадающий ID и текст возвращают исходное сообщение. Другой текст с тем же ID даёт `409`. Закрытая заявка сохраняет историю и допускает повторы ранее принятых сообщений.
 
 Общий `limit` по умолчанию равен 20. HTTP query принимает десятичные строки от `1` до `100`. При вызове схемы напрямую можно передать целое число из того же диапазона. Пробелы, ведущие нули, дроби и повторяющиеся параметры отклоняются.
 
@@ -45,9 +55,9 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 | `500` | `INTERNAL_ERROR` |
 | Прочие `4xx` | `HTTP_ERROR` |
 
-Вход выдаёт cookie `sid` с непрозрачным идентификатором сессии. Атрибуты cookie — `HttpOnly`, `Path=/`, `SameSite=Lax`, `Secure` при HTTPS. Cookie привязана к хосту. Остальные маршруты из таблицы требуют действующей сессии.
+Вход выдаёт host-only cookie `sid` с непрозрачным идентификатором сессии на 24 часа. Атрибуты cookie — `HttpOnly`, `Path=/`, `SameSite=Lax`, `Secure` при HTTPS. Мутации с cookie и браузерные запросы с `Sec-Fetch-Site` требуют `Origin` из `API_ALLOWED_ORIGINS`. Вход ограничен десятью запросами в минуту на IP и восемью за 15 минут на email. Выход можно повторить, защищённые маршруты требуют действующей сессии.
 
-`customer` создаёт заявки от своего имени и видит свои тикеты. `agent` видит все тикеты. Обе роли могут читать и отправлять сообщения в доступных им тикетах. Только `agent` читает черновики. Чужой тикет для `customer` возвращает `404`, действие вне прав роли — `403`.
+`customer` создаёт заявки от своего имени, привязывает свои заказы и видит свои заявки. `agent` видит все заявки. Писать может клиент-владелец или назначенный оператор, пока заявка открыта. Чужая заявка или заказ для клиента возвращают `404`, действие вне прав роли — `403`.
 
 ## Kafka
 
@@ -57,6 +67,8 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 | --- | --- | --- |
 | `support.message.created.v1` | `kafkaMessageCreatedSchema` | `id`, `authorId`, `authorRole`, `text`, `createdAt` |
 | `ai.draft.ready.v1` | `kafkaDraftReadySchema` | `id`, `sourceMessageId`, `text`, `createdAt` |
+
+API записывает `support.message.created.v1` в outbox в транзакции с сообщением. Публикация из outbox в Kafka относится к следующему этапу.
 
 ## Socket.IO
 

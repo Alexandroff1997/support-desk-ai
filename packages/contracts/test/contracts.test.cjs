@@ -180,6 +180,7 @@ test('validates ticket list response shape', () => {
 
 test('validates messages and trims create-message text', () => {
   assert.equal(valid(contracts.messageSchema, fixtures.message), true);
+  const { clientMessageId } = fixtures.message;
   assert.equal(
     valid(contracts.messageSchema, {
       ...fixtures.message,
@@ -188,11 +189,18 @@ test('validates messages and trims create-message text', () => {
     false,
   );
   assert.deepEqual(
-    contracts.createMessageRequestSchema.parse({ text: '  Hello  ' }),
-    { text: 'Hello' },
+    contracts.createMessageRequestSchema.parse({
+      clientMessageId,
+      text: '  Hello  ',
+    }),
+    { clientMessageId, text: 'Hello' },
   );
   assert.equal(
-    valid(contracts.createMessageRequestSchema, { text: 'Hello', extra: true }),
+    valid(contracts.createMessageRequestSchema, {
+      clientMessageId,
+      text: 'Hello',
+      extra: true,
+    }),
     false,
   );
 });
@@ -200,22 +208,22 @@ test('validates messages and trims create-message text', () => {
 test('requires mutually exclusive history cursors and validates response cursors', () => {
   assert.equal(valid(contracts.messageHistoryQuerySchema, {}), true);
   assert.equal(
-    valid(contracts.messageHistoryQuerySchema, { before: fixtures.message.id }),
+    valid(contracts.messageHistoryQuerySchema, { beforeSeq: '1' }),
     true,
   );
   assert.equal(
-    valid(contracts.messageHistoryQuerySchema, { after: fixtures.message.id }),
+    valid(contracts.messageHistoryQuerySchema, { afterSeq: '0' }),
     true,
   );
   assert.equal(
     valid(contracts.messageHistoryQuerySchema, {
-      before: fixtures.message.id,
-      after: fixtures.message.id,
+      beforeSeq: '1',
+      afterSeq: '0',
     }),
     false,
   );
   assert.equal(
-    valid(contracts.messageHistoryQuerySchema, { before: 'bad' }),
+    valid(contracts.messageHistoryQuerySchema, { beforeSeq: 'bad' }),
     false,
   );
   assert.equal(
@@ -227,16 +235,16 @@ test('requires mutually exclusive history cursors and validates response cursors
   assert.equal(
     valid(contracts.messageHistoryResponseSchema, {
       items: [fixtures.message],
-      previousCursor: null,
-      nextCursor: fixtures.message.id,
+      previousSeq: null,
+      nextSeq: fixtures.message.seq,
     }),
     true,
   );
   assert.equal(
     valid(contracts.messageHistoryResponseSchema, {
       items: [],
-      previousCursor: 'bad',
-      nextCursor: null,
+      previousSeq: 'bad',
+      nextSeq: null,
     }),
     false,
   );

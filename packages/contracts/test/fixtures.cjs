@@ -9,6 +9,8 @@ const ticketSummary = {
   id: '123e4567-e89b-42d3-a456-426614174001',
   customerId: user.id,
   assigneeId: '123e4567-e89b-42d3-a456-426614174002',
+  categoryId: null,
+  orderNumber: 1042,
   subject: 'Cannot sign in',
   status: 'open',
   createdAt: '2026-12-08T10:00:00.000Z',
@@ -20,6 +22,8 @@ const message = {
   ticketId: ticketSummary.id,
   authorId: user.id,
   authorRole: 'customer',
+  clientMessageId: '123e4567-e89b-42d3-a456-426614174006',
+  seq: 1,
   text: 'I cannot sign in.',
   createdAt: '2026-12-08T10:02:00.000Z',
 };
