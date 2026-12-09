@@ -100,8 +100,23 @@ jobs:
           set +a
           NODE_ENV=test DEMO_SEED=1 pnpm --filter @support-desk/api run seed
           pnpm --filter @support-desk/web run test:session
+
+      - name: Reset browser auth state before ticket tests
+        run: |
           pnpm infra:compose exec -T postgres sh -ec \
             'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "TRUNCATE support.sessions, support.auth_login_limits"'
+
+      - name: Verify ticket workflow against Nest API
+        run: |
+          set -a
+          . ./.env
+          set +a
+          pnpm --filter @support-desk/web run test:tickets
+
+      - name: Reset browser fixtures before REST tests
+        run: |
+          pnpm infra:compose exec -T postgres sh -ec \
+            'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "TRUNCATE support.sessions, support.auth_login_limits, support.tickets, support.messages, support.ticket_drafts, support.outbox"'
 
       - name: Verify REST workflow and transactions
         run: |

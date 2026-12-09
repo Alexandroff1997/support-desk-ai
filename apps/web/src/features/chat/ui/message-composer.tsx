@@ -1,21 +1,28 @@
 'use client';
 
 import { useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { ApiError } from '../../../shared/api/api-error';
 import { Icon } from '../../../shared/ui/icon';
 import './composer.css';
 
 export type MessageComposerDraft = { text: string; source?: string };
 
-type MessageComposerProps = {
+export type MessageComposerProps = {
   draft?: MessageComposerDraft | null;
+  readOnlyReason?: string;
+  onSend?: (text: string, clientMessageId: string) => Promise<void>;
 };
 
-export function MessageComposer({ draft }: MessageComposerProps) {
+export function MessageComposer({ draft, readOnlyReason, onSend }: MessageComposerProps) {
   const draftContentId = useId();
+  const noticeId = useId();
   const [value, setValue] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [notice, setNotice] = useState('');
   const [files, setFiles] = useState<File[]>([]);
+  const [sending, setSending] = useState(false);
+  const sendingRef = useRef(false);
+  const previousAttempt = useRef<{ text: string; id: string } | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -26,6 +33,7 @@ export function MessageComposer({ draft }: MessageComposerProps) {
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
     setValue(event.currentTarget.value);
+    if (previousAttempt.current?.text !== event.currentTarget.value.trim()) previousAttempt.current = null;
     resizeTextarea(event.currentTarget);
     setNotice('');
   };
@@ -54,9 +62,34 @@ export function MessageComposer({ draft }: MessageComposerProps) {
     });
   };
 
-  const handleSubmit = () => {
-    if (!value.trim()) return;
-    setNotice('Отправка недоступна в этой демонстрации. Текст и выбранные файлы сохранены.');
+  const handleSubmit = async () => {
+    const text = value.trim();
+    if (!text || readOnlyReason || sendingRef.current) return;
+    if (!onSend) {
+      setNotice('Отправка недоступна в этой демонстрации. Текст и выбранные файлы сохранены.');
+      return;
+    }
+
+    const id = previousAttempt.current?.text === text ? previousAttempt.current.id : crypto.randomUUID();
+    previousAttempt.current = { text, id };
+    sendingRef.current = true;
+    setSending(true);
+    setNotice('');
+    try {
+      await onSend(text, id);
+      previousAttempt.current = null;
+      setValue((current) => current === value ? '' : current);
+      requestAnimationFrame(() => {
+        if (textareaRef.current) resizeTextarea(textareaRef.current);
+      });
+    } catch (error) {
+      setNotice(error instanceof ApiError && error.status === 409
+        ? 'Заявка изменилась. Текст сообщения сохранён.'
+        : 'Не удалось отправить сообщение. Текст сохранён.');
+    } finally {
+      sendingRef.current = false;
+      setSending(false);
+    }
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -107,7 +140,7 @@ export function MessageComposer({ draft }: MessageComposerProps) {
       )}
 
       <div className="composer-capsule">
-        <input
+        {!onSend && <><input
           ref={fileInputRef}
           hidden
           type="file"
@@ -123,13 +156,15 @@ export function MessageComposer({ draft }: MessageComposerProps) {
         >
           <Icon className="composer-attachment__paperclip" name="paperclip" aria-hidden="true" />
           <Icon className="composer-attachment__plus" name="plus" aria-hidden="true" />
-        </button>
+        </button></>}
         <textarea
           ref={textareaRef}
           aria-label="Сообщение"
           rows={1}
           maxLength={4000}
-          placeholder="Введите сообщение…"
+          placeholder={readOnlyReason ?? 'Введите сообщение…'}
+          readOnly={Boolean(readOnlyReason)}
+          aria-describedby={noticeId}
           value={value}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
@@ -138,7 +173,7 @@ export function MessageComposer({ draft }: MessageComposerProps) {
           className="composer-send"
           type="button"
           aria-label="Отправить сообщение"
-          disabled={!value.trim()}
+          disabled={!value.trim() || Boolean(readOnlyReason) || sending}
           onClick={handleSubmit}
         >
           <Icon name="send" aria-hidden="true" />
@@ -156,7 +191,7 @@ export function MessageComposer({ draft }: MessageComposerProps) {
           ))}
         </ul>
       )}
-      <p className="composer-note" role="status" aria-live="polite">{notice}</p>
+      <p id={noticeId} className="composer-note" role="status" aria-live="polite">{notice || readOnlyReason}</p>
     </div>
   );
 }

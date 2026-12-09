@@ -57,7 +57,7 @@ test('customer login uses a real HttpOnly API session and guards SSR routes', as
 test('operator login opens the queue', async ({ page }, testInfo) => {
   await signIn(page, 'agent1@example.test');
   await expect(page).toHaveURL(/\/desk$/);
-  await expect(page.getByRole('heading', { name: 'Очередь' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Очередь', exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: 'Тема' }).selectOption('dark');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
   await expect(page.getByRole('region', { name: 'Аккаунт' })).toHaveCSS('background-color', 'rgb(30, 32, 34)');
