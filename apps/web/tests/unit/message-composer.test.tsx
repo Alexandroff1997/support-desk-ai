@@ -97,3 +97,23 @@ it('keeps the next draft even when the preceding send is rejected after editing'
 
   expect(field).toHaveValue('Следующее сообщение');
 });
+
+it('exposes a failed delivery and the way back to it beside the message field', async () => {
+  const user = userEvent.setup();
+  const showFailed = vi.fn();
+  render(<MessageComposer deliveryNotice="Есть неотправленное сообщение." onShowFailed={showFailed} />);
+  expect(screen.getByRole('status')).toHaveTextContent('Есть неотправленное сообщение.');
+  await user.click(screen.getByRole('button', { name: 'К неотправленному сообщению' }));
+  expect(showFailed).toHaveBeenCalledOnce();
+});
+
+it('keeps manual input when the operator retries an unavailable AI draft', async () => {
+  const user = userEvent.setup();
+  const refresh = vi.fn();
+  render(<MessageComposer draftNotice="Не удалось загрузить ИИ-черновик." onRefreshDraft={refresh} />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' });
+  await user.type(field, 'Мой ответ');
+  await user.click(screen.getByRole('button', { name: 'Проверить черновик снова' }));
+  expect(refresh).toHaveBeenCalledOnce();
+  expect(field).toHaveValue('Мой ответ');
+});

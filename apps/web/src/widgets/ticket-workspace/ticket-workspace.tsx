@@ -65,14 +65,14 @@ export function TicketWorkspace({
             </div>
           )}
         </header>
-        <div className="conversation workspace-pattern">
+        <div className="conversation workspace-pattern" tabIndex={-1}>
           <ChatScrollRegion firstId={first && messageKey(first)} lastId={last && messageKey(last)}>
             {earlierMessages}
             <ChatTimeline messages={timeline} onRetry={onRetry} />
           </ChatScrollRegion>
           <MessageComposer draft={draft} {...composer} />
         </div>
-        <section className="ticket-details" aria-label="Детали заявки">
+        <section className="ticket-details" aria-label="Детали заявки" tabIndex={-1}>
           <h2>Детали заявки</h2>
           <TicketStatus status={ticket.status} />
           <p>{ticket.description}</p>

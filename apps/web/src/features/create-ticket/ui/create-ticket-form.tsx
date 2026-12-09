@@ -4,9 +4,9 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { createTicketRequestSchema, ticketDescriptionMaxLength, ticketSubjectMaxLength, type CreateTicketRequest } from '@support-desk/contracts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { ApiError } from '../../../shared/api/api-error';
+import { isUncertainMutation } from '../../../shared/api/api-error';
 import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
 import { ticketKeys } from '../../../entities/ticket/model/ticket-keys';
@@ -31,6 +31,7 @@ export function CreateTicketForm() {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const creationIntent = useRef<{ fingerprint: string; id: string } | null>(null);
   const categoriesQuery = useQuery({
     queryKey: ticketKeys.categories,
     queryFn: ({ signal }) => listCategories(signal),
@@ -46,20 +47,30 @@ export function CreateTicketForm() {
     defaultValues: { subject: '', description: '', categoryId: undefined },
   });
 
-  const submit = handleSubmit(async (request) => {
-    setSubmitError(null);
-    try {
-      const ticket = await createTicket(request);
-      await queryClient.invalidateQueries({ queryKey: ticketKeys.list('mine') });
-      router.push(`/tickets/${ticket.id}`);
-    } catch (error) {
-      if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
-        setSubmitError('Сервис временно недоступен. Попробуйте создать заявку ещё раз.');
-      } else {
-        setSubmitError('Не удалось создать заявку. Попробуйте ещё раз.');
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    void handleSubmit(async (request) => {
+      setSubmitError(null);
+      const fingerprint = JSON.stringify(request);
+      if (creationIntent.current?.fingerprint !== fingerprint) {
+        creationIntent.current = { fingerprint, id: crypto.randomUUID() };
       }
-    }
-  });
+      try {
+        const ticket = await createTicket({
+          ...request,
+          clientRequestId: creationIntent.current.id,
+        });
+        await queryClient.invalidateQueries({ queryKey: ticketKeys.list('mine') });
+        router.push(`/tickets/${ticket.id}`);
+      } catch (error) {
+      if (isUncertainMutation(error)) {
+          setSubmitError('Сервис временно недоступен. Попробуйте создать заявку ещё раз.');
+        } else {
+          creationIntent.current = null;
+          setSubmitError('Не удалось создать заявку. Попробуйте ещё раз.');
+        }
+      }
+    })(event);
+  };
 
   return (
     <form className="app-panel space-y-5 p-4 sm:p-6" method="post" onSubmit={submit} noValidate aria-busy={isSubmitting}>

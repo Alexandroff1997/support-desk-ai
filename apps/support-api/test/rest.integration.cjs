@@ -336,6 +336,32 @@ void test(
       .expect(409);
     await get(chat, customer.cookie).expect(200);
 
+    const clientRequestId = randomUUID();
+    const repeatedCreate = {
+      ...ticketInput,
+      subject: 'Idempotent shipment request',
+      clientRequestId,
+    };
+    const [firstCreate, replayCreate] = await Promise.all(
+      [0, 1].map(() =>
+        post('/api/tickets', customer.cookie).send(repeatedCreate),
+      ),
+    );
+    assert.equal(firstCreate.status, 201);
+    assert.equal(replayCreate.status, 201);
+    assert.equal(replayCreate.body.id, firstCreate.body.id);
+    await post('/api/tickets', customer.cookie)
+      .send({ ...repeatedCreate, description: 'Changed payload' })
+      .expect(409);
+    const replayedMine = await get('/api/tickets/mine', customer.cookie)
+      .query({ limit: 100 })
+      .expect(200);
+    assert.equal(
+      replayedMine.body.items.filter((item) => item.id === firstCreate.body.id)
+        .length,
+      1,
+    );
+
     await db.query(
       'UPDATE support.sessions SET expires_at = now() WHERE user_id = $1',
       [otherCustomer.user.id],

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Theme } from '../../features/theme/model/theme-cookie';
 import { ThemePicker } from '../../features/theme/ui/theme-picker';
@@ -22,9 +23,11 @@ let focusMenuOnNavigation = false;
 
 export function WorkspaceNavigation({ ticketList, listLink, roleLink, theme, ticketDetails, newTicketHref, sessionAction }: WorkspaceNavigationProps) {
   const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
   const mobileTrigger = useRef<HTMLButtonElement>(null);
   const homeHref = sessionAction ? listLink.href : '/';
+  const listPath = listLink.href.split(/[?#]/, 1)[0];
 
   useEffect(() => {
     if (focusMenuOnNavigation) {
@@ -41,9 +44,7 @@ export function WorkspaceNavigation({ ticketList, listLink, roleLink, theme, tic
   return (
     <>
       <nav className="workspace-rail" aria-label="Основная навигация">
-        <Link href={homeHref} aria-label="Главная" title="Главная"><Icon name="home" /></Link>
-        <Link href={listLink.href} aria-label="Диалоги" title="Диалоги" aria-current="page"><Icon name="chat" /></Link>
-        <Link href={listLink.href} aria-label="Заявки" title={listLink.label}><Icon name="ticket" /></Link>
+        <Link href={listLink.href} aria-label={listLink.label} title={listLink.label} aria-current={pathname === listPath ? 'page' : undefined}><Icon name="ticket" /></Link>
         {!sessionAction && <button type="button" aria-label="Клиенты" title="Раздел клиентов недоступен в демо" disabled><Icon name="users" /></button>}
         <button type="button" aria-label="Настройки" title="Настройки" aria-haspopup="dialog" aria-expanded={open} onClick={openMenu}><Icon name="settings" /></button>
       </nav>
@@ -73,8 +74,9 @@ export function WorkspaceNavigation({ ticketList, listLink, roleLink, theme, tic
         </div>
         <div onClick={(event) => {
           const link = (event.target as Element).closest('a');
-          if (link) {
-            focusMenuOnNavigation = !!link.closest('.recent-tickets') && link.pathname !== location.pathname;
+          const viewButton = (event.target as Element).closest('[data-workspace-view]');
+          if (link || viewButton) {
+            focusMenuOnNavigation = !!link?.closest('.recent-tickets') && link?.pathname !== location.pathname;
             dialog.current?.close();
           }
         }}>

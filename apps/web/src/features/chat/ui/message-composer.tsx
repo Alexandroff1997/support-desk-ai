@@ -8,11 +8,15 @@ export type MessageComposerDraft = { text: string; source?: string };
 
 export type MessageComposerProps = {
   draft?: MessageComposerDraft | null;
+  draftNotice?: string;
+  onRefreshDraft?: () => void;
   readOnlyReason?: string;
-  onSend?: (text: string) => Promise<'blocked' | void>;
+  deliveryNotice?: string;
+  onShowFailed?: () => void;
+  onSend?: (text: string) => Promise<'blocked' | 'blocked-volatile' | void>;
 };
 
-export function MessageComposer({ draft, readOnlyReason, onSend }: MessageComposerProps) {
+export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyReason, deliveryNotice, onShowFailed, onSend }: MessageComposerProps) {
   const draftContentId = useId();
   const noticeId = useId();
   const [value, setValue] = useState('');
@@ -81,12 +85,15 @@ export function MessageComposer({ draft, readOnlyReason, onSend }: MessageCompos
     updateInput('');
     resizeAfterRender();
     setNotice('');
-    if (await onSend(text) === 'blocked') {
+    const result = await onSend(previous.value);
+    if (result === 'blocked' || result === 'blocked-volatile') {
       if (input.current.revision === previous.revision + 1) {
         updateInput(previous.value);
         resizeAfterRender();
       }
-      setNotice('Заявка изменилась. Текст сообщения сохранён.');
+      setNotice(result === 'blocked'
+        ? 'Заявка изменилась. Текст сообщения сохранён.'
+        : 'Заявка изменилась. Текст доступен в этой вкладке до её обновления.');
     }
   };
 
@@ -109,12 +116,21 @@ export function MessageComposer({ draft, readOnlyReason, onSend }: MessageCompos
   return (
     <div className="message-composer">
       {draft === null && <p className="ai-draft-empty">Черновика пока нет</p>}
+      {draftNotice && (
+        <div className="ai-draft-empty flex flex-wrap items-center gap-2">
+          <span role="status">{draftNotice}</span>
+          {onRefreshDraft && (
+            <button className="app-action bg-selection" type="button" onClick={onRefreshDraft}>
+              Проверить черновик снова
+            </button>
+          )}
+        </div>
+      )}
       {draft?.text && (
         <section className="ai-draft" aria-label="ИИ-черновик">
           <div className="ai-draft__heading">
             <Icon name="rabbit" aria-hidden="true" />
             <span className="ai-draft__title">ИИ-черновик</span>
-            {draft.source && <span className="ai-draft__source">Источник: {draft.source}</span>}
           </div>
           <button
             className="ai-draft__toggle"
@@ -128,6 +144,7 @@ export function MessageComposer({ draft, readOnlyReason, onSend }: MessageCompos
             <Icon className="ai-draft__chevron" name="chevron" aria-hidden="true" />
           </button>
           <div id={draftContentId} className={`ai-draft__content${expanded ? ' is-expanded' : ''}`}>
+            {draft.source && <span className="ai-draft__source">Источник: {draft.source}</span>}
             <p className="ai-draft__text">{draft.text}</p>
             <button className="ai-draft__insert" type="button" onClick={insertDraft}>
               <span className="ai-draft__arrow"><Icon name="arrowRight" aria-hidden="true" /></span>
@@ -192,7 +209,13 @@ export function MessageComposer({ draft, readOnlyReason, onSend }: MessageCompos
       <p id={noticeId} className="composer-note" role="status" aria-live="polite">
         {readOnlyReason && <span className="block">{readOnlyReason}</span>}
         {notice && <span className="block">{notice}</span>}
+        {deliveryNotice && <span className="block">{deliveryNotice}</span>}
       </p>
+      {onShowFailed && (
+        <button className="app-action mx-2 self-start bg-selection" type="button" onClick={onShowFailed}>
+          К неотправленному сообщению
+        </button>
+      )}
     </div>
   );
 }

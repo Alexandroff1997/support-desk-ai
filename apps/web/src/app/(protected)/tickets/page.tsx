@@ -3,6 +3,6 @@ import { SessionWorkspace } from '../../../widgets/session-workspace/session-wor
 import { TicketDashboard } from '../../../widgets/ticket-list/ticket-dashboard';
 
 export default async function TicketsPage() {
-  const user = await requireSession('customer');
+  const user = await requireSession('customer', '/tickets');
   return <SessionWorkspace title="Мои заявки" user={user}><TicketDashboard scope="mine" /></SessionWorkspace>;
 }

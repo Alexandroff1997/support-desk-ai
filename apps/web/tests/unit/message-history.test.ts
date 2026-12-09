@@ -118,3 +118,21 @@ describe('messageHistoryReducer', () => {
     expect(state.outgoingMessages).toEqual([]);
   });
 });
+
+it('restores interrupted sends as failed and reconciles messages already present in the snapshot', () => {
+  const state = messageHistoryReducer(createMessageHistory(page([8, 9], 8)), {
+    type: 'restoreOutgoing',
+    messages: [outgoing(9), outgoing(10)],
+  });
+  expect(state.outgoingMessages).toEqual([{ ...outgoing(10), delivery: 'failed' }]);
+});
+
+it('clears a restored send when the replay returns a message older than the current history window', () => {
+  const state = messageHistoryReducer(createMessageHistory(page([20, 21], 20)), {
+    type: 'restoreOutgoing',
+    messages: [outgoing(8)],
+  });
+  const updated = messageHistoryReducer(state, { type: 'received', messages: [message(8)] });
+  expect(updated.outgoingMessages).toEqual([]);
+  expect(updated.messages).toEqual([message(20), message(21)]);
+});

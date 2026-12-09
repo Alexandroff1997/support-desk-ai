@@ -74,7 +74,12 @@ test('mobile menu, conversation list and assistant work from a direct link', asy
   await menu.click();
   await page.getByRole('button', { name: 'Заявка', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Детали заявки' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Меню' })).toBeHidden();
   await page.getByRole('button', { name: 'Вернуться в диалог' }).click();
+  const history = page.getByRole('region', { name: 'История переписки' });
+  await expect(page.locator('.conversation')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(history).toBeFocused();
   const toggle = page.getByRole('button', { name: 'ИИ-черновик' });
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');

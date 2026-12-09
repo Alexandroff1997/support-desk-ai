@@ -5,7 +5,10 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import { io, type Socket } from 'socket.io-client';
 import { sessionExpiredEvent } from '../../../shared/api/browser-client';
 
-type ServerEvents = { [socketEvents.messageCreated]: (message: unknown) => void };
+type ServerEvents = {
+  [socketEvents.messageCreated]: (message: unknown) => void;
+  [socketEvents.draftUpdated]: (draft: unknown) => void;
+};
 type ClientEvents = { [socketEvents.subscribe]: (input: TicketSubscription, ack: (value: unknown) => void) => void };
 type SessionSocket = Socket<ServerEvents, ClientEvents>;
 

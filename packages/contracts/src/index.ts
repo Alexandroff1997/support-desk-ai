@@ -89,6 +89,7 @@ export type Ticket = z.infer<typeof ticketSchema>;
 
 export const createTicketRequestSchema = z
   .object({
+    clientRequestId: uuidSchema.optional(),
     subject: z.string().trim().min(1).max(ticketSubjectMaxLength),
     description: z.string().trim().min(1).max(ticketDescriptionMaxLength),
     categoryId: uuidSchema.nullish(),

@@ -22,9 +22,9 @@ export const getServerSession = cache(async () => {
   }
 });
 
-export async function requireSession(role?: User['role']): Promise<User> {
+export async function requireSession(role?: User['role'], returnTo?: string): Promise<User> {
   const user = await getServerSession();
-  if (!user) redirect('/login');
+  if (!user) redirect(returnTo ? `/login?returnTo=${encodeURIComponent(returnTo)}` : '/login');
   if (role && user.role !== role) redirect(sessionHome(user.role));
   return user;
 }

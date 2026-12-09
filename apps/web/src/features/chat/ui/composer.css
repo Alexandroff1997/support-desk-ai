@@ -14,7 +14,7 @@
 }
 .ai-draft {
   display: grid;
-  grid-template: var(--draft-layout, 'mark title action' auto 'mark text action' auto / 50px minmax(0, 1fr) auto);
+  grid-template: var(--draft-layout, 'mark title source action' auto 'mark text text action' auto / 50px auto minmax(0, 1fr) auto);
   align-items: center;
   align-content: center;
   column-gap: 18px;
@@ -28,7 +28,6 @@
 .ai-draft__title { grid-area: title; font-size: 22px; font-weight: 650; letter-spacing: -.035em; line-height: 1.35; }
 .ai-draft__source {
   grid-area: source;
-  display: var(--dark-control, none);
   min-width: 0;
   padding-left: 18px;
   border-left: 1px solid var(--support-draft-divider);
@@ -157,6 +156,7 @@
   .ai-draft__toggle[aria-expanded=true] .ai-draft__chevron { transform: rotate(180deg); }
   .ai-draft__title { font-size: 20px; }
   .ai-draft__content.is-expanded { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 0 16px 12px; }
+  .ai-draft__source { width: 100%; padding: 0; border: 0; font-size: 14px; }
   .ai-draft__text { width: 100%; font-size: 18px; }
   .ai-draft__insert { margin-left: auto; min-height: 44px; font-size: 17px; }
   .composer-capsule { gap: 7px; padding-inline: 8px; }

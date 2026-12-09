@@ -4,7 +4,7 @@ import { CreateTicketForm } from '../../../../features/create-ticket/ui/create-t
 import { Icon } from '../../../../shared/ui/icon';
 
 export default async function NewTicketPage() {
-  await requireSession('customer');
+  await requireSession('customer', '/tickets/new');
 
   return (
     <div className="page-frame grid max-w-2xl gap-4">

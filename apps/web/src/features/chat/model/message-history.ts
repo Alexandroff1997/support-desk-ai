@@ -2,6 +2,7 @@ import type { Message, MessageHistoryResponse } from '@support-desk/contracts';
 
 export type OutgoingMessage = Pick<Message, 'authorId' | 'authorRole' | 'clientMessageId' | 'text' | 'createdAt'> & {
   delivery: 'pending' | 'failed' | 'confirmed';
+  storageUnavailable?: boolean;
 };
 
 export type MessageHistoryState = {
@@ -16,6 +17,7 @@ export type MessageHistoryState = {
 export type MessageHistoryAction =
   | { type: 'received'; messages: readonly Message[] }
   | { type: 'older'; page: MessageHistoryResponse }
+  | { type: 'restoreOutgoing'; messages: readonly OutgoingMessage[] }
   | { type: 'sendStarted'; message: OutgoingMessage }
   | { type: 'sendRetried'; clientMessageId: string }
   | { type: 'sendFailed'; clientMessageId: string };
@@ -50,6 +52,15 @@ export function messageHistoryReducer(
   state: MessageHistoryState,
   action: MessageHistoryAction,
 ): MessageHistoryState {
+  if (action.type === 'restoreOutgoing') {
+    const known = new Set([...state.messages, ...state.pendingMessages, ...state.outgoingMessages].map(messageKey));
+    const restored = action.messages.filter((message) => !known.has(messageKey(message)));
+    return {
+      ...state,
+      outgoingMessages: [...restored.map((message) => ({ ...message, delivery: 'failed' as const })), ...state.outgoingMessages],
+    };
+  }
+
   if (action.type === 'sendStarted') {
     return { ...state, outgoingMessages: [...state.outgoingMessages, action.message] };
   }
@@ -66,15 +77,18 @@ export function messageHistoryReducer(
   }
 
   if (action.type === 'older') {
+    const visibleKeys = new Set(action.page.items.map(messageKey));
     return {
       ...state,
       messages: mergeMessages(state.messages, action.page.items),
+      outgoingMessages: state.outgoingMessages.filter((message) => !visibleKeys.has(messageKey(message))),
       previousSeq: action.page.previousSeq,
     };
   }
 
   const latest = action.messages.filter(({ seq }) => seq > state.cursor);
-  if (!latest.length) return state;
+  const replayedKeys = new Set(action.messages.filter(({ seq }) => seq <= state.cursor).map(messageKey));
+  if (!latest.length && !state.outgoingMessages.some((message) => replayedKeys.has(messageKey(message)))) return state;
 
   const pending = mergeMessages(
     state.pendingMessages,
@@ -88,7 +102,7 @@ export function messageHistoryReducer(
   const pendingKeys = new Set(pendingMessages.map(messageKey));
   const outgoingMessages = state.outgoingMessages.flatMap((message): OutgoingMessage[] => {
     const key = messageKey(message);
-    if (visibleKeys.has(key)) return [];
+    if (visibleKeys.has(key) || replayedKeys.has(key)) return [];
     // Keep the bubble in place until earlier sequence numbers are recovered.
     return [pendingKeys.has(key) ? { ...message, delivery: 'confirmed' } : message];
   });

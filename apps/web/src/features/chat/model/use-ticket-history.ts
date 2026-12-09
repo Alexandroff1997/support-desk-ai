@@ -1,14 +1,15 @@
 'use client';
 
-import { socketEvents, socketMessageCreatedSchema, ticketSubscriptionAckSchema, type Message, type MessageHistoryResponse } from '@support-desk/contracts';
-import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { socketEvents, socketMessageCreatedSchema, ticketSubscriptionAckSchema, type Message, type MessageHistoryResponse, type User } from '@support-desk/contracts';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useSessionSocket } from '../../../entities/session/model/socket-provider';
 import { getTicketMessages } from '../../../entities/ticket/api/tickets';
 import { createMessageHistory, messageHistoryReducer } from './message-history';
+import { createTicketOutbox } from './ticket-outbox';
 
 const historyRefreshMs = 30_000;
 
-export function useTicketHistory(ticketId: string, initialHistory: MessageHistoryResponse) {
+export function useTicketHistory(ticketId: string, initialHistory: MessageHistoryResponse, { id, role }: User) {
   const socket = useSessionSocket();
   const [history, dispatch] = useReducer(messageHistoryReducer, initialHistory, createMessageHistory);
   const [olderStatus, setOlderStatus] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -16,8 +17,19 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
   const scope = useRef<AbortController | null>(null);
   const inFlight = useRef<{ promise: Promise<void>; requestAnother: () => void } | null>(null);
   const olderPending = useRef(false);
+  const outbox = useMemo(() => createTicketOutbox(ticketId, { id, role }), [ticketId, id, role]);
 
   useLayoutEffect(() => { cursor.current = history.cursor; }, [history.cursor]);
+
+  useEffect(() => {
+    outbox.confirm(initialHistory.items);
+    dispatch({ type: 'restoreOutgoing', messages: outbox.restore() });
+  }, [initialHistory, outbox]);
+
+  const receiveMessages = useCallback((messages: readonly Message[]) => {
+    outbox.confirm(messages);
+    dispatch({ type: 'received', messages });
+  }, [outbox]);
 
   const catchUp = useCallback((afterCurrent = false) => {
     const controller = scope.current;
@@ -34,7 +46,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
       while (!signal.aborted) {
         const page = await getTicketMessages(ticketId, { afterSeq }, signal);
         if (signal.aborted) return;
-        dispatch({ type: 'received', messages: page.items });
+        receiveMessages(page.items);
         if (page.nextSeq === null || page.nextSeq <= afterSeq) return;
         afterSeq = page.nextSeq;
       }
@@ -54,7 +66,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
     });
     inFlight.current = { promise, requestAnother: () => { refreshAgain = true; } };
     return promise;
-  }, [ticketId]);
+  }, [receiveMessages, ticketId]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -66,7 +78,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
     function receive(input: unknown) {
       const parsed = socketMessageCreatedSchema.safeParse(input);
       if (!parsed.success || parsed.data.ticketId !== ticketId) return;
-      if (subscription === 'joined') dispatch({ type: 'received', messages: [parsed.data] });
+      if (subscription === 'joined') receiveMessages([parsed.data]);
       else buffer.push(parsed.data);
     }
 
@@ -89,7 +101,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
         if (!isCurrent()) return;
         await catchUp();
         if (!isCurrent()) return;
-        dispatch({ type: 'received', messages: buffer });
+        receiveMessages(buffer);
         buffer = [];
         subscription = 'joined';
       } catch {
@@ -153,7 +165,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.clearInterval(timer);
     };
-  }, [catchUp, socket, ticketId]);
+  }, [catchUp, receiveMessages, socket, ticketId]);
 
   useEffect(() => {
     if (history.hasGap && navigator.onLine) void catchUp(true);
@@ -167,6 +179,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
     try {
       const page = await getTicketMessages(ticketId, { beforeSeq: history.previousSeq }, signal);
       if (signal.aborted) return;
+      outbox.confirm(page.items);
       dispatch({ type: 'older', page });
       setOlderStatus('idle');
     } catch {
@@ -183,5 +196,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
     olderStatus,
     loadOlder,
     dispatch,
+    receiveMessages,
+    rememberOutgoing: outbox.remember,
   };
 }
