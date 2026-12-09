@@ -43,8 +43,15 @@ jobs:
       - name: HTTP tests
         run: pnpm -r run test:e2e
 
-      - name: Install Chromium for web tests
-        run: pnpm --filter @support-desk/web exec playwright install --with-deps chromium
+      - &install_chromium
+        name: Set up Chromium headless shell
+        run: |
+          pnpm --filter @support-desk/web exec playwright install --only-shell chromium
+
+          # Use the runner's browser libraries when they can launch Playwright's Chromium.
+          if ! pnpm --filter @support-desk/web exec node -e 'require("@playwright/test").chromium.launch({ timeout: 10000 }).then((browser) => browser.close())'; then
+            pnpm --filter @support-desk/web exec playwright install-deps chromium
+          fi
 
       - name: Web browser tests
         run: pnpm --filter @support-desk/web run test:browser
@@ -92,8 +99,7 @@ jobs:
           WEB_API_ORIGIN: http://127.0.0.1:3101
         run: pnpm --filter @support-desk/web run build
 
-      - name: Install Chromium for session tests
-        run: pnpm --filter @support-desk/web exec playwright install --with-deps chromium
+      - *install_chromium
 
       - name: Verify browser sessions against Nest API
         run: |
