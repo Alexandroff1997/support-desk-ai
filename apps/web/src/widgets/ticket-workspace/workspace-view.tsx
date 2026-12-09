@@ -14,10 +14,10 @@ export function WorkspaceView({ children }: { children: ReactNode }) {
   );
 }
 
-export function ViewButton({ view, children }: { view: View; children: ReactNode }) {
+export function ViewButton({ view, children, className }: { view: View; children: ReactNode; className?: string }) {
   const context = useContext(ViewContext)!;
   return (
-    <button type="button" aria-pressed={context.view === view} onClick={() => context.select(view)}>
+    <button type="button" className={className} aria-pressed={context.view === view} onClick={() => context.select(view)}>
       {children}
     </button>
   );

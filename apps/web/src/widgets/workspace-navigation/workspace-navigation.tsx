@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Theme } from '../../features/theme/model/theme-cookie';
 import { ThemePicker } from '../../features/theme/ui/theme-picker';
+import { AppBrand } from '../../shared/ui/app-brand';
 import { Icon } from '../../shared/ui/icon';
 import './workspace-navigation.css';
 
@@ -34,8 +35,6 @@ export function WorkspaceNavigation({ ticketList, listLink, roleLink, theme, tic
     setOpen(true);
   }
 
-  const brand = <><Icon name="orbit" /><span>Support Desk</span></>;
-
   return (
     <>
       <nav className="workspace-rail" aria-label="Основная навигация">
@@ -46,15 +45,16 @@ export function WorkspaceNavigation({ ticketList, listLink, roleLink, theme, tic
         <button type="button" aria-label="Настройки" title="Настройки" aria-haspopup="dialog" aria-expanded={open} onClick={openMenu}><Icon name="settings" /></button>
       </nav>
       <aside className="workspace-sidebar" aria-label="Навигация по диалогам">
-        <Link href="/" className="workspace-brand">{brand}</Link>
+        <AppBrand />
         <button type="button" className="workspace-new-dialog" disabled title="Создание диалогов недоступно в демо">
           <Icon name="compose" />Новый диалог
         </button>
         <h2>Недавние</h2>
         <div className="workspace-ticket-list">{ticketList}</div>
+        <Link href="/login" className="workspace-session-link"><Icon name="user" />Войти</Link>
       </aside>
       <header className="workspace-mobile-header">
-        <Link href="/" className="workspace-brand">{brand}</Link>
+        <AppBrand />
         <button ref={mobileTrigger} type="button" aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded={open} onClick={openMenu}>
           <Icon name="menu" />
         </button>
@@ -75,6 +75,7 @@ export function WorkspaceNavigation({ ticketList, listLink, roleLink, theme, tic
             <Link href="/">Главная</Link>
             <Link href={listLink.href}>{listLink.label}</Link>
             <Link href={roleLink.href}>{roleLink.label}</Link>
+            <Link href="/login">Войти</Link>
             <div onClick={() => dialog.current?.close()}>{ticketDetails}</div>
           </nav>
           <h2>Недавние</h2>

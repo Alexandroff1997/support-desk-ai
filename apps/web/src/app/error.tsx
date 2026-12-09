@@ -5,10 +5,10 @@ import { EmptyState } from '../shared/ui/empty-state';
 
 export default function ErrorPage({ reset }: { reset: () => void }) {
   return (
-    <div className="content-container max-w-4xl py-8">
+    <div className="page-frame max-w-xl">
       <EmptyState
         title="Не удалось открыть страницу"
-        titleClassName="text-error"
+        heading="h1"
         description="Попробуйте загрузить её ещё раз."
         action={<Button onClick={reset}>Повторить</Button>}
       />

@@ -3,11 +3,12 @@ import { EmptyState } from '../shared/ui/empty-state';
 
 export default function NotFound() {
   return (
-    <div className="content-container max-w-4xl py-8">
+    <div className="page-frame max-w-xl">
       <EmptyState
         title="Страница не найдена"
+        heading="h1"
         action={(
-          <Link href="/" className="inline-flex min-h-11 items-center rounded-lg px-3 font-semibold text-action underline underline-offset-4 hover:text-action-hover">
+          <Link href="/" className="app-action bg-action text-on-action hover:bg-action-hover">
             Вернуться к заявке
           </Link>
         )}

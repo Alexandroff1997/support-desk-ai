@@ -45,7 +45,7 @@ export async function TicketWorkspace({ ticket, messages, ticketList, listLink, 
           </div>
           {metadata.length > 0 && <p className="order-summary">{metadata.join('  ·  ')}</p>}
         </header>
-        <div className="conversation">
+        <div className="conversation workspace-pattern">
           <ChatScrollRegion firstId={messages.at(0)?.id} lastId={messages.at(-1)?.id}>
             <ChatTimeline messages={messages} />
           </ChatScrollRegion>
@@ -55,7 +55,7 @@ export async function TicketWorkspace({ ticket, messages, ticketList, listLink, 
           <h2>Детали заявки</h2>
           <TicketStatus status={ticket.status} />
           <p>{ticket.description}</p>
-          <ViewButton view="chat">Вернуться в диалог</ViewButton>
+          <ViewButton view="chat" className="app-action cursor-pointer bg-selection text-foreground hover:bg-panel">Вернуться в диалог</ViewButton>
         </section>
       </section>
     </WorkspaceView>

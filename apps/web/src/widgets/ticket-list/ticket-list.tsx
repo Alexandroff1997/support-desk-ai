@@ -27,34 +27,37 @@ export function TicketList({ tickets, ticketHref, activeTicketId, showTable = fa
 
   return (
     <>
-      <ul role="list" className={`grid gap-2 ${showTable ? 'md:hidden' : ''}`}>
+      <ul role="list" className={`grid gap-3 ${showTable ? 'md:hidden' : ''}`}>
         {tickets.map((ticket) => (
           <li key={ticket.id} className="min-w-0">
             <Link
               href={ticketHref(ticket)}
-              aria-current={ticket.id === activeTicketId ? 'page' : undefined}
-              className="grid min-h-11 justify-items-start gap-2 rounded-xl border border-border bg-surface px-3 py-3 hover:bg-canvas aria-[current=page]:border-action aria-[current=page]:bg-canvas"
+              className="app-panel flex min-h-11 items-center gap-3 p-4 hover:bg-panel sm:px-5"
             >
-              <span className="font-semibold wrap-anywhere">{ticket.subject}</span>
-              <TicketStatus status={ticket.status} />
+              <Icon name="chat" className="size-6 shrink-0 text-muted" />
+              <span className="grid min-w-0 flex-1 justify-items-start gap-2">
+                <span className="font-semibold wrap-anywhere">{ticket.subject}</span>
+                <TicketStatus status={ticket.status} />
+              </span>
             </Link>
           </li>
         ))}
       </ul>
       {showTable && (
-        <div className="hidden overflow-x-auto rounded-xl border border-border bg-surface px-4 md:block">
+        <div className="app-panel hidden overflow-x-auto md:block">
           <table aria-label="Заявки" className="w-full text-left">
-            <thead className="border-b border-border text-sm text-muted">
+            <thead className="border-b border-border bg-panel text-sm text-muted">
               <tr>
-                <th scope="col" className="py-3 pr-4">Тема</th>
+                <th scope="col" className="px-5 py-3">Тема</th>
                 <th scope="col" className="w-44 py-3">Статус</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {tickets.map((ticket) => (
                 <tr key={ticket.id}>
-                  <td className="pr-4">
-                    <Link href={ticketHref(ticket)} className="inline-flex min-h-11 items-center rounded-sm font-semibold text-action underline underline-offset-4 wrap-anywhere hover:text-action-hover">
+                  <td className="px-5">
+                    <Link href={ticketHref(ticket)} className="inline-flex min-h-11 items-center gap-2 rounded-sm font-semibold text-action underline underline-offset-4 wrap-anywhere hover:text-action-hover">
+                      <Icon name="chat" className="size-5 shrink-0" />
                       {ticket.subject}
                     </Link>
                   </td>

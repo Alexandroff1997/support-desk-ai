@@ -2,17 +2,17 @@ import type { ReactNode } from 'react';
 
 type EmptyStateProps = {
   title: string;
-  titleClassName?: string;
+  heading?: 'h1' | 'h2';
   description?: string;
   action?: ReactNode;
 };
 
-export function EmptyState({ title, titleClassName = 'text-foreground', description, action }: EmptyStateProps) {
+export function EmptyState({ title, heading: Heading = 'h2', description, action }: EmptyStateProps) {
   return (
-    <div className="rounded-xl border border-dashed border-border bg-canvas p-6 text-center sm:p-10">
-      <h2 className={`font-semibold ${titleClassName}`}>{title}</h2>
-      {description && <p className="mt-2 text-muted">{description}</p>}
-      {action && <div className="mt-4">{action}</div>}
+    <div className="app-panel grid gap-3 p-5 text-center sm:p-7">
+      <Heading className="page-heading">{title}</Heading>
+      {description && <p className="text-muted">{description}</p>}
+      {action && <div>{action}</div>}
     </div>
   );
 }

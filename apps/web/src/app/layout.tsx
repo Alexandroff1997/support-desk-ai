@@ -22,7 +22,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
     <html lang="ru" data-theme={theme}>
       <body>
         <AppHeader theme={theme} />
-        <main className="app-main">{children}</main>
+        <main className="app-main workspace-pattern">{children}</main>
       </body>
     </html>
   );

@@ -29,6 +29,36 @@ async function workspacePicker(page: Page) {
   return page.getByRole('combobox', { name: 'Тема' });
 }
 
+for (const theme of ['light', 'dark']) {
+  test(`${theme} workspace palette and typography carry across pages`, async ({ page }, testInfo) => {
+    await page.goto('/');
+    await (await workspacePicker(page)).selectOption(theme);
+    await page.keyboard.press('Escape');
+    const workspace = page.locator('.ticket-workspace');
+    const { backgroundColor, color } = await getColors(workspace);
+    const fontFamily = await workspace.evaluate((element) => getComputedStyle(element).fontFamily);
+
+    for (const [width, height] of [[390, 844], [1280, 900]]) {
+      await page.setViewportSize({ width, height });
+      for (const [path, heading, filename] of [
+        ['/login', 'Вход', 'login'],
+        ['/demo/customer', 'Мои заявки', 'customer-list'],
+        ['/demo/operator', 'Очередь', 'operator-queue'],
+        ['/missing', 'Страница не найдена', 'not-found'],
+      ]) {
+        await page.goto(path);
+        await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
+        await expect(page.getByRole('link', { name: 'Support Desk' })).toBeVisible();
+        await expect(page.locator('body')).toHaveCSS('background-color', backgroundColor);
+        await expect(page.locator('body')).toHaveCSS('color', color);
+        await expect(page.locator('body')).toHaveCSS('font-family', fontFamily);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+        await page.screenshot({ path: testInfo.outputPath(`${filename}-${width}-${theme}.png`) });
+      }
+    }
+  });
+}
+
 test('the server validates the theme and renders the persisted selection on every page', async ({ page, context, baseURL }) => {
   if (!baseURL) throw new Error('Playwright baseURL is required');
   const hydrationErrors: string[] = [];
@@ -51,7 +81,7 @@ test('the server validates the theme and renders the persisted selection on ever
   await expect(await workspacePicker(page)).toHaveValue('dark');
   await page.goto('/missing');
   await expect(page.getByRole('combobox', { name: 'Тема' })).toHaveValue('dark');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 24, 32)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
   expect(hydrationErrors).toEqual([]);
 });
 
@@ -60,23 +90,23 @@ test('system theme follows OS changes, while an explicit choice takes precedence
   await page.goto('/');
   const theme = await workspacePicker(page);
   await expect(theme).toHaveValue('system');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 24, 32)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
   await page.emulateMedia({ colorScheme: 'light' });
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(243, 246, 247)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(250, 252, 254)');
 
   await page.emulateMedia({ colorScheme: 'dark' });
   await theme.selectOption('light');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(243, 246, 247)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(250, 252, 254)');
   await theme.selectOption('system');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 24, 32)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
   await page.reload();
   await expect(await workspacePicker(page)).toHaveValue('system');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(16, 24, 32)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
 });
 
 for (const [theme, canvas, surface] of [
-  ['light', 'rgb(243, 246, 247)', 'rgb(255, 255, 255)'],
-  ['dark', 'rgb(16, 24, 32)', 'rgb(25, 37, 46)'],
+  ['light', 'rgb(250, 252, 254)', 'rgb(252, 253, 255)'],
+  ['dark', 'rgb(20, 20, 20)', 'rgb(30, 32, 34)'],
 ]) {
   test(`${theme} controls, messages, focus, and errors have sufficient contrast`, async ({ page }) => {
     await page.goto('/');

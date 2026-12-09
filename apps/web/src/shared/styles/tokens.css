@@ -1,65 +1,52 @@
 :root {
   color-scheme: light;
-  --support-canvas: #f3f6f7;
-  --support-surface: #ffffff;
-  --support-foreground: #182830;
-  --support-muted: #425b65;
-  --support-border: #d2dde0;
-  --support-control-border: #657a82;
-  --support-action: #006b60;
-  --support-action-hover: #005449;
-  --support-on-action: #ffffff;
-  --support-focus: #006b60;
-  --support-error: #b42318;
-  --support-message-incoming: #edf1f3;
-  --support-message-outgoing: #ddf2ed;
-  --support-overlay: rgb(24 40 48 / 55%);
+  --support-font: Arial, system-ui, sans-serif;
+  --support-radius: 20px;
+  --support-control-radius: 16px;
+  --support-canvas: light-dark(#fafcfe, #141414);
+  --support-surface: light-dark(#fcfdff, #1e2022);
+  --support-panel: light-dark(#f0f3fb, #191d20);
+  --support-foreground: light-dark(#10182f, #f4f4f5);
+  --support-muted: light-dark(#46546a, #bdc3cb);
+  --support-border: light-dark(#d5dbe7, #3c4147);
+  --support-control-border: light-dark(#717e92, #848c99);
+  --support-action: light-dark(#26476b, #afcce9);
+  --support-action-hover: light-dark(#1a3656, #c7dcf2);
+  --support-on-action: light-dark(#ffffff, #10182f);
+  --support-error: light-dark(#b42318, #ff8a80);
+  --support-overlay: light-dark(rgb(16 24 47 / 45%), rgb(0 0 0 / 65%));
+  --support-selection: light-dark(#dce3ee, #2b2f33);
+  --support-sidebar: light-dark(#eaeef4, #181818);
+  --support-rail: light-dark(#ecedf4, #111111);
+  --support-rail-selection: light-dark(#dfe2e9, #2a2a2a);
+  --support-switch: light-dark(#eceff5, #232323);
+  --support-switch-active: light-dark(#e1e4eb, #393939);
+  --support-message-incoming: light-dark(#ebecf2, #303030);
+  --support-message-outgoing: light-dark(#d3e7fc, #254260);
+  --support-avatar: light-dark(#f0f2f7, #242424);
+  --support-message-label: light-dark(#ebedf3, transparent);
+  --support-pattern: light-dark(#ccd4e3, #303030);
+  --support-composer-ink: light-dark(#495573, #d1d1d1);
+  --support-composer-surface: light-dark(rgb(244 246 252 / 81%), rgb(43 45 47 / 81%));
+  --support-composer-shadow: 0 3px 12px light-dark(rgb(43 54 78 / 16%), transparent);
+  --support-draft: light-dark(#ebf2fb, #20272e);
+  --support-draft-text: light-dark(transparent, #2e3439);
+  --support-draft-action: light-dark(#dce3ee, #30363a);
+  --support-draft-divider: light-dark(#b4c0d0, #52585e);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --support-canvas: #101820;
-  --support-surface: #19252e;
-  --support-foreground: #edf3f5;
-  --support-muted: #aec1c8;
-  --support-border: #3b4d57;
-  --support-control-border: #78909c;
-  --support-action: #65d7c0;
-  --support-action-hover: #8fe9d8;
-  --support-on-action: #101820;
-  --support-focus: #65d7c0;
-  --support-error: #ff8a80;
-  --support-message-incoming: #293b46;
-  --support-message-outgoing: #204742;
-  --support-overlay: rgb(0 0 0 / 65%);
 }
 
 :root[data-theme='system'] {
   color-scheme: light dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root[data-theme='system'] {
-    --support-canvas: #101820;
-    --support-surface: #19252e;
-    --support-foreground: #edf3f5;
-    --support-muted: #aec1c8;
-    --support-border: #3b4d57;
-    --support-control-border: #78909c;
-    --support-action: #65d7c0;
-    --support-action-hover: #8fe9d8;
-    --support-on-action: #101820;
-    --support-focus: #65d7c0;
-    --support-error: #ff8a80;
-    --support-message-incoming: #293b46;
-    --support-message-outgoing: #204742;
-    --support-overlay: rgb(0 0 0 / 65%);
-  }
-}
-
 @theme inline {
   --color-canvas: var(--support-canvas);
   --color-surface: var(--support-surface);
+  --color-panel: var(--support-panel);
   --color-foreground: var(--support-foreground);
   --color-muted: var(--support-muted);
   --color-border: var(--support-border);
@@ -68,6 +55,6 @@
   --color-action-hover: var(--support-action-hover);
   --color-on-action: var(--support-on-action);
   --color-error: var(--support-error);
-  --color-message-incoming: var(--support-message-incoming);
+  --color-selection: var(--support-selection);
   --color-message-outgoing: var(--support-message-outgoing);
 }
