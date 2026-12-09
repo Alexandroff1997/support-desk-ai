@@ -88,6 +88,8 @@ jobs:
             < infra/postgres/check-boundaries.sql
 
       - name: Build web session test application
+        env:
+          WEB_API_ORIGIN: http://127.0.0.1:3101
         run: pnpm --filter @support-desk/web run build
 
       - name: Install Chromium for session tests
@@ -156,6 +158,18 @@ jobs:
             EVENTS_TEST_WORKER_MIGRATION_URL="$WORKER_MIGRATION_DATABASE_URL" \
             EVENTS_TEST_KAFKA_BROKERS="$KAFKA_BROKERS" \
             pnpm --filter @support-desk/api run test:ai
+
+      - name: Reset browser fixtures before chat tests
+        run: |
+          pnpm infra:compose exec -T postgres sh -ec \
+            'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "TRUNCATE support.sessions, support.auth_login_limits, support.tickets, support.messages, support.ticket_drafts, support.outbox"'
+
+      - name: Verify live chat and reconnect against Nest API and Kafka
+        run: |
+          set -a
+          . ./.env
+          set +a
+          PLAYWRIGHT_KAFKA_BROKERS="$KAFKA_BROKERS" pnpm --filter @support-desk/web run test:chat
 
       - name: Show PostgreSQL logs on failure
         if: failure() && steps.bootstrap.outcome != 'skipped'

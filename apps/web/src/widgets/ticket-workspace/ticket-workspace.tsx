@@ -16,6 +16,7 @@ type TicketWorkspaceProps = {
   ticket: Ticket;
   orderDetails: string[];
   messages: readonly Message[];
+  earlierMessages?: ReactNode;
   ticketList: ReactNode;
   listLink: NavigationLink;
   roleLink?: NavigationLink;
@@ -30,7 +31,7 @@ type TicketWorkspaceProps = {
 
 export function TicketWorkspace({
   ticket, messages, ticketList, listLink, roleLink, orderDetails, draft, theme,
-  newTicketHref, sessionAction, actions, managed, composer,
+  newTicketHref, sessionAction, actions, managed, composer, earlierMessages,
 }: TicketWorkspaceProps) {
   const metadata = ticket.orderNumber === null ? [] : [`Заказ №${ticket.orderNumber}`, ...orderDetails];
 
@@ -60,6 +61,7 @@ export function TicketWorkspace({
         </header>
         <div className="conversation workspace-pattern">
           <ChatScrollRegion firstId={messages.at(0)?.id} lastId={messages.at(-1)?.id}>
+            {earlierMessages}
             <ChatTimeline messages={messages} />
           </ChatScrollRegion>
           <MessageComposer draft={draft} {...composer} />

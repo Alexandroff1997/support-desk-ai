@@ -35,3 +35,28 @@ it('follows the latest message at the bottom and anchors earlier history while r
   rerender(history(['a', 'b', 'c', 'd', 'e', 'f']));
   expect(region.scrollTop).toBe(160);
 });
+
+it('anchors a prepended page even if a new message arrives in the same render at the bottom', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.spyOn(HTMLElement.prototype, 'offsetTop', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.parentElement ? [...this.parentElement.children].indexOf(this) * 100 : 0;
+  });
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.querySelectorAll('[data-message-id]').length * 100;
+  });
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+
+  function history(ids: string[]) {
+    return (
+      <ChatScrollRegion firstId={ids.at(0)} lastId={ids.at(-1)}>
+        <ol>{ids.map((id) => <li key={id} data-message-id={id}>{id}</li>)}</ol>
+      </ChatScrollRegion>
+    );
+  }
+  const { rerender } = render(history(['c', 'd', 'e']));
+  const region = screen.getByRole('region');
+  region.scrollTop = 100;
+  fireEvent.scroll(region);
+  rerender(history(['a', 'b', 'c', 'd', 'e', 'f']));
+  expect(region.scrollTop).toBe(300);
+});

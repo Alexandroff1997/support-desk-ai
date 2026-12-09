@@ -13,11 +13,14 @@ export function ChatScrollRegion({ children, firstId, lastId }: {
 
   useLayoutEffect(() => {
     const element = region.current!;
-    if (follow.current) {
+    const previous = anchor.current;
+    const previousFirst = previous && element.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(previous.id)}"]`);
+    if (previousFirst && previous.id !== firstId) {
+      element.scrollTop += previousFirst.offsetTop - previous.top;
+    } else if (follow.current) {
       element.scrollTop = element.scrollHeight;
-    } else if (anchor.current) {
-      const previous = element.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(anchor.current.id)}"]`);
-      if (previous) element.scrollTop += previous.offsetTop - anchor.current.top;
+    } else if (previousFirst) {
+      element.scrollTop += previousFirst.offsetTop - previous.top;
     }
     const first = element.querySelector<HTMLElement>('[data-message-id]');
     anchor.current = first && firstId ? { id: firstId, top: first.offsetTop } : null;

@@ -30,7 +30,7 @@ export default defineConfig({
         API_PORT: '3101',
         API_ALLOWED_ORIGINS: webOrigin,
         API_COOKIE_SECURE: 'false',
-        KAFKA_BROKERS: '',
+        KAFKA_BROKERS: process.env.PLAYWRIGHT_KAFKA_BROKERS ?? '',
       },
       reuseExistingServer: false,
     },
