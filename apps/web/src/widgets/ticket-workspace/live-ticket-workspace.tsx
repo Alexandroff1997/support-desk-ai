@@ -2,9 +2,11 @@
 
 import type { MessageHistoryResponse, Ticket, User } from '@support-desk/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRef } from 'react';
 import { claimTicket, closeTicket, getTicket, sendTicketMessage } from '../../entities/ticket/api/tickets';
 import { ticketKeys } from '../../entities/ticket/model/ticket-keys';
 import { useTicketList } from '../../entities/ticket/model/use-ticket-list';
+import type { OutgoingMessage } from '../../features/chat/model/message-history';
 import { useTicketHistory } from '../../features/chat/model/use-ticket-history';
 import { SignOutButton } from '../../features/sign-out/ui/sign-out-button';
 import type { Theme } from '../../features/theme/model/theme-cookie';
@@ -31,10 +33,13 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
     refetchInterval: 15_000,
   });
   const history = useTicketHistory(id, initialHistory);
+  const inFlight = useRef(new Set<string>());
   const recent = useTicketList('mine');
   const recentTickets = recent.data?.pages[0]?.items ?? [];
   const operator = user.role === 'agent';
   const assignedHere = ticket.assigneeId === user.id;
+  const readOnlyReason = ticket.status === 'closed' ? 'Заявка закрыта.'
+    : operator && !assignedHere ? 'Сообщения может отправлять назначенный оператор.' : undefined;
 
   const update = useMutation({
     mutationFn: (action: 'claim' | 'close') => action === 'claim' ? claimTicket(id) : closeTicket(id),
@@ -52,19 +57,41 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
     },
   });
 
-  async function send(text: string, clientMessageId: string) {
+  async function transmit({ text, clientMessageId }: OutgoingMessage): Promise<'blocked' | void> {
+    inFlight.current.add(clientMessageId);
     try {
-      history.confirm(await sendTicketMessage(id, { text, clientMessageId }));
+      const message = await sendTicketMessage(id, { text, clientMessageId });
+      history.dispatch({ type: 'received', messages: [message] });
     } catch (error) {
-      if (error instanceof ApiError && [403, 409].includes(error.status)) {
-        await queryClient.invalidateQueries({ queryKey: detailKey });
-      }
-      throw error;
+      const blocked = error instanceof ApiError && [403, 409].includes(error.status);
+      if (blocked) await queryClient.invalidateQueries({ queryKey: detailKey });
+      history.dispatch({ type: 'sendFailed', clientMessageId });
+      if (blocked) return 'blocked';
+    } finally {
+      inFlight.current.delete(clientMessageId);
     }
   }
 
-  const readOnlyReason = ticket.status === 'closed' ? 'Заявка закрыта.'
-    : operator && !assignedHere ? 'Сообщения может отправлять назначенный оператор.' : undefined;
+  async function send(text: string): Promise<'blocked' | void> {
+    if (readOnlyReason) return 'blocked';
+    const message: OutgoingMessage = {
+      authorId: user.id,
+      authorRole: user.role,
+      clientMessageId: crypto.randomUUID(),
+      text,
+      createdAt: new Date().toISOString(),
+      delivery: 'pending',
+    };
+    history.dispatch({ type: 'sendStarted', message });
+    return transmit(message);
+  }
+
+  function retry(message: OutgoingMessage) {
+    if (readOnlyReason || inFlight.current.has(message.clientMessageId)) return;
+    history.dispatch({ type: 'sendRetried', clientMessageId: message.clientMessageId });
+    void transmit(message);
+  }
+
   const actions = operator ? (
     <>
       {ticket.status === 'open' && ticket.assigneeId === null && (
@@ -87,6 +114,8 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
       ticket={ticket}
       theme={theme}
       messages={history.messages}
+      outgoingMessages={history.outgoingMessages}
+      onRetry={readOnlyReason ? undefined : retry}
       earlierMessages={history.hasOlder && (
         <div className="grid justify-items-center gap-2 py-3">
           <Button variant="secondary" disabled={history.olderStatus === 'loading'} onClick={() => void history.loadOlder()}>

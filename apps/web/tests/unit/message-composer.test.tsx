@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { MessageComposer } from '../../src/features/chat/ui/message-composer';
 
 it('shows a collapsed, accessible AI draft and expands its suggestion', async () => {
@@ -67,4 +67,33 @@ it('does not submit Enter during IME composition', () => {
 
   expect(screen.getByRole('status')).toBeEmptyDOMElement();
   expect(field).toHaveValue('текст');
+});
+
+it('consumes a draft once even if submit is triggered twice before React renders', () => {
+  const send = vi.fn(async () => {});
+  render(<MessageComposer onSend={send} />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' });
+  const button = screen.getByRole('button', { name: 'Отправить сообщение' });
+  fireEvent.change(field, { target: { value: 'Первое сообщение' } });
+
+  act(() => {
+    button.click();
+    button.click();
+  });
+
+  expect(send).toHaveBeenCalledExactlyOnceWith('Первое сообщение');
+  expect(field).toHaveValue('');
+});
+
+it('keeps the next draft even when the preceding send is rejected after editing', async () => {
+  const attempt = Promise.withResolvers<'blocked'>();
+  render(<MessageComposer onSend={() => attempt.promise} />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' });
+  fireEvent.change(field, { target: { value: 'Первое сообщение' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Отправить сообщение' }));
+  expect(field).toHaveValue('');
+  fireEvent.change(field, { target: { value: 'Следующее сообщение' } });
+  await act(async () => { attempt.resolve('blocked'); });
+
+  expect(field).toHaveValue('Следующее сообщение');
 });

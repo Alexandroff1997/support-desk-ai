@@ -60,3 +60,28 @@ it('anchors a prepended page even if a new message arrives in the same render at
   rerender(history(['a', 'b', 'c', 'd', 'e', 'f']));
   expect(region.scrollTop).toBe(300);
 });
+
+it('keeps the retry control at the bottom visible when the last bubble grows in place', () => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockImplementation(function (this: HTMLElement) {
+    return this.querySelector('button') ? 440 : 400;
+  });
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(200);
+
+  function history(failed: boolean) {
+    return (
+      <ChatScrollRegion firstId="a" lastId="b">
+        <ol>
+          <li data-message-id="a">Previous message</li>
+          <li data-message-id="b">{failed ? <button type="button">Повторить</button> : 'Отправляется…'}</li>
+        </ol>
+      </ChatScrollRegion>
+    );
+  }
+  const { rerender } = render(history(false));
+  const region = screen.getByRole('region');
+  region.scrollTop = 200;
+  fireEvent.scroll(region);
+  rerender(history(true));
+  expect(region.scrollTop).toBe(region.scrollHeight);
+});

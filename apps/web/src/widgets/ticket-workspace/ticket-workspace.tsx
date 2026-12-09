@@ -2,6 +2,7 @@ import type { Message, Ticket } from '@support-desk/contracts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { TicketStatus } from '../../entities/ticket/ui/ticket-status';
+import { messageKey, type OutgoingMessage } from '../../features/chat/model/message-history';
 import { ChatScrollRegion } from '../../features/chat/ui/chat-scroll-region';
 import { ChatTimeline } from '../../features/chat/ui/chat-timeline';
 import { MessageComposer, type MessageComposerProps } from '../../features/chat/ui/message-composer';
@@ -16,6 +17,8 @@ type TicketWorkspaceProps = {
   ticket: Ticket;
   orderDetails: string[];
   messages: readonly Message[];
+  outgoingMessages?: readonly OutgoingMessage[];
+  onRetry?: (message: OutgoingMessage) => void;
   earlierMessages?: ReactNode;
   ticketList: ReactNode;
   listLink: NavigationLink;
@@ -31,9 +34,12 @@ type TicketWorkspaceProps = {
 
 export function TicketWorkspace({
   ticket, messages, ticketList, listLink, roleLink, orderDetails, draft, theme,
-  newTicketHref, sessionAction, actions, managed, composer, earlierMessages,
+  newTicketHref, sessionAction, actions, managed, composer, earlierMessages, outgoingMessages = [], onRetry,
 }: TicketWorkspaceProps) {
   const metadata = ticket.orderNumber === null ? [] : [`Заказ №${ticket.orderNumber}`, ...orderDetails];
+  const timeline = [...messages, ...outgoingMessages];
+  const first = timeline.at(0);
+  const last = timeline.at(-1);
 
   return (
     <WorkspaceView key={ticket.id}>
@@ -60,9 +66,9 @@ export function TicketWorkspace({
           )}
         </header>
         <div className="conversation workspace-pattern">
-          <ChatScrollRegion firstId={messages.at(0)?.id} lastId={messages.at(-1)?.id}>
+          <ChatScrollRegion firstId={first && messageKey(first)} lastId={last && messageKey(last)}>
             {earlierMessages}
-            <ChatTimeline messages={messages} />
+            <ChatTimeline messages={timeline} onRetry={onRetry} />
           </ChatScrollRegion>
           <MessageComposer draft={draft} {...composer} />
         </div>

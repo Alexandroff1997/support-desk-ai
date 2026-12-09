@@ -1,7 +1,12 @@
 import type { Message, MessageHistoryResponse } from '@support-desk/contracts';
 
+export type OutgoingMessage = Pick<Message, 'authorId' | 'authorRole' | 'clientMessageId' | 'text' | 'createdAt'> & {
+  delivery: 'pending' | 'failed' | 'confirmed';
+};
+
 export type MessageHistoryState = {
   messages: readonly Message[];
+  outgoingMessages: readonly OutgoingMessage[];
   cursor: number;
   previousSeq: number | null;
   hasGap: boolean;
@@ -10,7 +15,14 @@ export type MessageHistoryState = {
 
 export type MessageHistoryAction =
   | { type: 'received'; messages: readonly Message[] }
-  | { type: 'older'; page: MessageHistoryResponse };
+  | { type: 'older'; page: MessageHistoryResponse }
+  | { type: 'sendStarted'; message: OutgoingMessage }
+  | { type: 'sendRetried'; clientMessageId: string }
+  | { type: 'sendFailed'; clientMessageId: string };
+
+export function messageKey(message: Pick<Message, 'authorId' | 'clientMessageId'>) {
+  return `${message.authorId}:${message.clientMessageId}`;
+}
 
 function mergeMessages(...groups: readonly (readonly Message[])[]): Message[] {
   const bySeq = new Map<number, Message>();
@@ -26,6 +38,7 @@ export function createMessageHistory(snapshot: MessageHistoryResponse): MessageH
   const messages = mergeMessages(snapshot.items);
   return {
     messages,
+    outgoingMessages: [],
     cursor: messages.at(-1)?.seq ?? 0,
     previousSeq: snapshot.previousSeq,
     hasGap: false,
@@ -37,6 +50,21 @@ export function messageHistoryReducer(
   state: MessageHistoryState,
   action: MessageHistoryAction,
 ): MessageHistoryState {
+  if (action.type === 'sendStarted') {
+    return { ...state, outgoingMessages: [...state.outgoingMessages, action.message] };
+  }
+
+  if (action.type === 'sendRetried' || action.type === 'sendFailed') {
+    const expected = action.type === 'sendRetried' ? 'failed' : 'pending';
+    return {
+      ...state,
+      outgoingMessages: state.outgoingMessages.map((message) =>
+        message.clientMessageId === action.clientMessageId && message.delivery === expected
+          ? { ...message, delivery: action.type === 'sendRetried' ? 'pending' : 'failed' }
+          : message),
+    };
+  }
+
   if (action.type === 'older') {
     return {
       ...state,
@@ -54,11 +82,21 @@ export function messageHistoryReducer(
   );
   let contiguous = 0;
   while (pending[contiguous]?.seq === state.cursor + contiguous + 1) contiguous += 1;
+  const visible = pending.slice(0, contiguous);
   const pendingMessages = pending.slice(contiguous);
+  const visibleKeys = new Set(visible.map(messageKey));
+  const pendingKeys = new Set(pendingMessages.map(messageKey));
+  const outgoingMessages = state.outgoingMessages.flatMap((message): OutgoingMessage[] => {
+    const key = messageKey(message);
+    if (visibleKeys.has(key)) return [];
+    // Keep the bubble in place until earlier sequence numbers are recovered.
+    return [pendingKeys.has(key) ? { ...message, delivery: 'confirmed' } : message];
+  });
 
   return {
     ...state,
-    messages: contiguous ? [...state.messages, ...pending.slice(0, contiguous)] : state.messages,
+    messages: contiguous ? [...state.messages, ...visible] : state.messages,
+    outgoingMessages,
     cursor: state.cursor + contiguous,
     hasGap: pendingMessages.length > 0,
     pendingMessages,

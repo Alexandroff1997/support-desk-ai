@@ -176,9 +176,12 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
     }
   }
 
-  function confirm(message: Message) {
-    dispatch({ type: 'received', messages: [message] });
-  }
-
-  return { messages: history.messages, hasOlder: history.previousSeq !== null, olderStatus, loadOlder, confirm };
+  return {
+    messages: history.messages,
+    outgoingMessages: history.outgoingMessages,
+    hasOlder: history.previousSeq !== null,
+    olderStatus,
+    loadOlder,
+    dispatch,
+  };
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import { useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
-import { ApiError } from '../../../shared/api/api-error';
 import { Icon } from '../../../shared/ui/icon';
 import './composer.css';
 
@@ -10,7 +9,7 @@ export type MessageComposerDraft = { text: string; source?: string };
 export type MessageComposerProps = {
   draft?: MessageComposerDraft | null;
   readOnlyReason?: string;
-  onSend?: (text: string, clientMessageId: string) => Promise<void>;
+  onSend?: (text: string) => Promise<'blocked' | void>;
 };
 
 export function MessageComposer({ draft, readOnlyReason, onSend }: MessageComposerProps) {
@@ -20,9 +19,7 @@ export function MessageComposer({ draft, readOnlyReason, onSend }: MessageCompos
   const [expanded, setExpanded] = useState(false);
   const [notice, setNotice] = useState('');
   const [files, setFiles] = useState<File[]>([]);
-  const [sending, setSending] = useState(false);
-  const sendingRef = useRef(false);
-  const previousAttempt = useRef<{ text: string; id: string } | null>(null);
+  const input = useRef({ value: '', revision: 0 });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -31,9 +28,19 @@ export function MessageComposer({ draft, readOnlyReason, onSend }: MessageCompos
     element.style.height = `${Math.min(element.scrollHeight, 144)}px`;
   };
 
+  function updateInput(next: string) {
+    input.current = { value: next, revision: input.current.revision + 1 };
+    setValue(next);
+  }
+
+  function resizeAfterRender() {
+    requestAnimationFrame(() => {
+      if (textareaRef.current) resizeTextarea(textareaRef.current);
+    });
+  }
+
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
-    setValue(event.currentTarget.value);
-    if (previousAttempt.current?.text !== event.currentTarget.value.trim()) previousAttempt.current = null;
+    updateInput(event.currentTarget.value);
     resizeTextarea(event.currentTarget);
     setNotice('');
   };
@@ -50,7 +57,7 @@ export function MessageComposer({ draft, readOnlyReason, onSend }: MessageCompos
     }
     const inserted = draft.text.slice(0, available);
     const next = `${value.slice(0, start)}${inserted}${value.slice(end)}`;
-    setValue(next);
+    updateInput(next);
     setNotice(inserted.length < draft.text.length
       ? 'Черновик вставлен частично: действует лимит 4000 символов. Исходный текст ответа сохранён.'
       : 'Черновик вставлен в ответ. Отправьте его отдельным действием.');
@@ -63,32 +70,23 @@ export function MessageComposer({ draft, readOnlyReason, onSend }: MessageCompos
   };
 
   const handleSubmit = async () => {
-    const text = value.trim();
-    if (!text || readOnlyReason || sendingRef.current) return;
+    const previous = input.current;
+    const text = previous.value.trim();
+    if (!text || readOnlyReason) return;
     if (!onSend) {
       setNotice('Отправка недоступна в этой демонстрации. Текст и выбранные файлы сохранены.');
       return;
     }
 
-    const id = previousAttempt.current?.text === text ? previousAttempt.current.id : crypto.randomUUID();
-    previousAttempt.current = { text, id };
-    sendingRef.current = true;
-    setSending(true);
+    updateInput('');
+    resizeAfterRender();
     setNotice('');
-    try {
-      await onSend(text, id);
-      previousAttempt.current = null;
-      setValue((current) => current === value ? '' : current);
-      requestAnimationFrame(() => {
-        if (textareaRef.current) resizeTextarea(textareaRef.current);
-      });
-    } catch (error) {
-      setNotice(error instanceof ApiError && error.status === 409
-        ? 'Заявка изменилась. Текст сообщения сохранён.'
-        : 'Не удалось отправить сообщение. Текст сохранён.');
-    } finally {
-      sendingRef.current = false;
-      setSending(false);
+    if (await onSend(text) === 'blocked') {
+      if (input.current.revision === previous.revision + 1) {
+        updateInput(previous.value);
+        resizeAfterRender();
+      }
+      setNotice('Заявка изменилась. Текст сообщения сохранён.');
     }
   };
 
@@ -173,7 +171,7 @@ export function MessageComposer({ draft, readOnlyReason, onSend }: MessageCompos
           className="composer-send"
           type="button"
           aria-label="Отправить сообщение"
-          disabled={!value.trim() || Boolean(readOnlyReason) || sending}
+          disabled={!value.trim() || Boolean(readOnlyReason)}
           onClick={handleSubmit}
         >
           <Icon name="send" aria-hidden="true" />
@@ -191,7 +189,10 @@ export function MessageComposer({ draft, readOnlyReason, onSend }: MessageCompos
           ))}
         </ul>
       )}
-      <p id={noticeId} className="composer-note" role="status" aria-live="polite">{notice || readOnlyReason}</p>
+      <p id={noticeId} className="composer-note" role="status" aria-live="polite">
+        {readOnlyReason && <span className="block">{readOnlyReason}</span>}
+        {notice && <span className="block">{notice}</span>}
+      </p>
     </div>
   );
 }
