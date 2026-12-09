@@ -92,12 +92,16 @@ test('customer tickets stay private and only one operator can claim and close a 
     await customer1.page.getByRole('button', { name: 'Отправить сообщение' }).click();
     await requestStarted;
 
+    const operatorComposer = winner.getByRole('textbox', { name: 'Сообщение' });
+    await operatorComposer.fill('Несохранённый ответ оператора');
     await winner.getByRole('group', { name: 'Представление диалога' }).getByRole('button', { name: 'Заявка' }).click();
     const details = winner.getByRole('region', { name: 'Детали заявки' });
     await expect(details).toBeVisible();
     await details.getByRole('button', { name: 'Закрыть заявку' }).click();
     await winner.getByRole('group', { name: 'Представление диалога' }).getByRole('button', { name: 'Диалог' }).click();
-    await expect(winner.getByRole('textbox', { name: 'Сообщение' })).toHaveAttribute('readonly', '');
+    await expect(operatorComposer).toHaveAttribute('readonly', '');
+    await expect(operatorComposer).toHaveValue('Несохранённый ответ оператора');
+    await expect(winner.getByText('Заявка закрыта.', { exact: true })).toBeVisible();
     releasePost?.();
     await expect(clientComposer).toHaveAttribute('readonly', '');
     await expect(clientComposer).toHaveValue('Черновик во время закрытия');

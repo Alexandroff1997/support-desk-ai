@@ -98,6 +98,8 @@
 .bubble--agent .bubble-meta { justify-content: flex-end; }
 .bubble-text { width: fit-content; border-radius: 18px; padding: 10px 20px; background: var(--support-message-incoming); font-size: clamp(20px, 1.82vw, 24px); line-height: 1.35; letter-spacing: -.025em; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble--agent .bubble-text { margin-left: auto; background: var(--support-message-outgoing); }
+.bubble-delivery { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 14px; }
+.bubble--agent .bubble-delivery { justify-content: flex-end; }
 .ticket-details { display: none; padding: 24px; overflow: auto; }
 .ticket-details h2 { font-size: 25px; font-weight: 650; }
 .ticket-details p { margin: 14px 0; overflow-wrap: anywhere; white-space: pre-wrap; }

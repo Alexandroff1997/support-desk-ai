@@ -24,7 +24,7 @@ export function ChatScrollRegion({ children, firstId, lastId }: {
     }
     const first = element.querySelector<HTMLElement>('[data-message-id]');
     anchor.current = first && firstId ? { id: firstId, top: first.offsetTop } : null;
-  }, [firstId, lastId]);
+  }, [children, firstId, lastId]);
 
   useLayoutEffect(() => {
     const element = region.current!;

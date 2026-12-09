@@ -12,7 +12,7 @@
     "test:browser": "playwright test",
     "test:session": "playwright test --config playwright.session.config.ts tests/session/session.spec.ts",
     "test:tickets": "playwright test --config playwright.session.config.ts tests/session/tickets.spec.ts",
-    "test:chat": "playwright test --config playwright.session.config.ts tests/session/chat-history.spec.ts"
+    "test:chat": "playwright test --config playwright.session.config.ts tests/session/chat-history.spec.ts tests/session/chat-delivery.spec.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",

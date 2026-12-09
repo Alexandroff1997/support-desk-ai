@@ -170,7 +170,7 @@ jobs:
           pnpm infra:compose exec -T postgres sh -ec \
             'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "TRUNCATE support.sessions, support.auth_login_limits, support.tickets, support.messages, support.ticket_drafts, support.outbox"'
 
-      - name: Verify live chat and reconnect against Nest API and Kafka
+      - name: Verify live chat, reconnect, and message retries against Nest API and Kafka
         run: |
           set -a
           . ./.env
