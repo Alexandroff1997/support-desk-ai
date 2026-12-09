@@ -32,8 +32,11 @@ export function getTicket(id: string, signal?: AbortSignal) {
   return browserClient(ticketPath(id), ticketSchema, { signal });
 }
 
-export function getTicketMessages(id: string, signal?: AbortSignal) {
-  return browserClient(ticketMessagesPath(id), messageHistoryResponseSchema, { signal });
+export function getTicketMessages(id: string, cursor: { beforeSeq: number } | { afterSeq: number }, signal: AbortSignal) {
+  const query = new URLSearchParams({ limit: '30' });
+  if ('beforeSeq' in cursor) query.set('beforeSeq', String(cursor.beforeSeq));
+  else query.set('afterSeq', String(cursor.afterSeq));
+  return browserClient(`${ticketPath(id)}/messages?${query}`, messageHistoryResponseSchema, { signal });
 }
 
 export function claimTicket(id: string) {

@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:browser": "playwright test",
     "test:session": "playwright test --config playwright.session.config.ts tests/session/session.spec.ts",
-    "test:tickets": "playwright test --config playwright.session.config.ts tests/session/tickets.spec.ts"
+    "test:tickets": "playwright test --config playwright.session.config.ts tests/session/tickets.spec.ts",
+    "test:chat": "playwright test --config playwright.session.config.ts tests/session/chat-history.spec.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",
@@ -22,6 +23,7 @@
     "react-dom": "^19.2.0",
     "react-hook-form": "^7.93.0",
     "server-only": "^0.0.1",
+    "socket.io-client": "^4.8.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
