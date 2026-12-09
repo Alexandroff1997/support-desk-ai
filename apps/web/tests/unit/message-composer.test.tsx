@@ -1,0 +1,70 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it } from 'vitest';
+import { MessageComposer } from '../../src/features/chat/ui/message-composer';
+
+it('shows a collapsed, accessible AI draft and expands its suggestion', async () => {
+  const user = userEvent.setup();
+  render(<MessageComposer draft={{ text: 'Ожидаем доставку 10 декабря.', source: 'данные заказа' }} />);
+
+  const toggle = screen.getByRole('button', { name: /ИИ-черновик/ });
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByText('Ожидаем доставку 10 декабря.')).toBeInTheDocument();
+
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('Ожидаем доставку 10 декабря.')).toBeVisible();
+});
+
+it('inserts the suggestion at the selection without losing the rest of the reply', async () => {
+  const user = userEvent.setup();
+  render(<MessageComposer draft={{ text: '10 декабря.' }} />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' }) as HTMLTextAreaElement;
+  await user.type(field, 'Доставка будет . Ждём вас!');
+  field.setSelectionRange(15, 16);
+  await user.click(screen.getByRole('button', { name: 'ИИ-черновик' }));
+  await user.click(screen.getByRole('button', { name: /Вставить в ответ/ }));
+
+  expect(field).toHaveValue('Доставка будет 10 декабря. Ждём вас!');
+  await waitFor(() => expect(field).toHaveFocus());
+  expect(screen.getByRole('status')).toHaveTextContent('Отправьте его отдельным действием');
+});
+
+it('does not claim a successful send and preserves the reply after Enter', async () => {
+  const user = userEvent.setup();
+  render(<MessageComposer />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' });
+  await user.type(field, 'Ответ клиенту');
+  await user.keyboard('{Enter}');
+
+  expect(field).toHaveValue('Ответ клиенту');
+  expect(screen.getByRole('status')).toHaveTextContent('Отправка недоступна');
+});
+
+it('shows the no-draft state when the operator draft is null', () => {
+  render(<MessageComposer draft={null} />);
+  expect(screen.getByText('Черновика пока нет')).toBeInTheDocument();
+});
+
+it('keeps selected files removable but does not enable file-only sending', async () => {
+  const user = userEvent.setup();
+  render(<MessageComposer />);
+  const send = screen.getByRole('button', { name: 'Отправить сообщение' });
+  const file = new File(['content'], 'invoice.pdf', { type: 'application/pdf' });
+  fireEvent.change(screen.getByLabelText('Выбрать вложения'), { target: { files: [file] } });
+
+  expect(send).toBeDisabled();
+  expect(screen.getByText('invoice.pdf')).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Удалить вложение invoice.pdf' }));
+  expect(screen.queryByText('invoice.pdf')).not.toBeInTheDocument();
+});
+
+it('does not submit Enter during IME composition', () => {
+  render(<MessageComposer />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' });
+  fireEvent.change(field, { target: { value: 'текст' } });
+  fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+
+  expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  expect(field).toHaveValue('текст');
+});

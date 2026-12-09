@@ -1,19 +1,28 @@
 'use client';
 
-import { type ChangeEvent, useState } from 'react';
+import { type ChangeEvent, useSyncExternalStore } from 'react';
 import { parseTheme, themeCookieName, type Theme } from '../model/theme-cookie';
 
 type ThemePickerProps = {
   initialTheme: Theme;
 };
 
+function subscribeTheme(listener: () => void) {
+  window.addEventListener('support-theme-change', listener);
+  return () => window.removeEventListener('support-theme-change', listener);
+}
+
 export function ThemePicker({ initialTheme }: ThemePickerProps) {
-  const [theme, setTheme] = useState<Theme>(initialTheme);
+  const theme = useSyncExternalStore(subscribeTheme,
+    () => parseTheme(document.documentElement.dataset.theme ?? initialTheme),
+    () => initialTheme,
+  );
 
   function handleThemeChange(event: ChangeEvent<HTMLSelectElement>) {
     const nextTheme = parseTheme(event.currentTarget.value);
-    setTheme(nextTheme);
     document.documentElement.dataset.theme = nextTheme;
+
+    window.dispatchEvent(new Event('support-theme-change'));
 
     const secure = window.location.protocol === 'https:' ? '; Secure' : '';
     document.cookie = `${themeCookieName}=${nextTheme}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;

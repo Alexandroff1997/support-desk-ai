@@ -1,5 +1,6 @@
 @import 'tailwindcss';
 @import '../shared/styles/tokens.css';
+@import '../widgets/ticket-workspace/workspace.css';
 
 @layer base {
   html {
@@ -45,70 +46,7 @@
     min-block-size: 0;
   }
 
-  .ticket-workspace {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr);
-    gap: 1rem;
-    block-size: 100%;
-    padding-block: 0.75rem;
-  }
-
-  .ticket-chat {
-    display: grid;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    min-inline-size: 0;
-    min-block-size: 0;
-  }
-
-  .ticket-sidebar,
-  .ticket-assistant {
+  body:has(.ticket-workspace) > header {
     display: none;
-    min-inline-size: 0;
-    overflow-y: auto;
-  }
-
-  .message-composer {
-    padding-block-end: calc(0.75rem + env(safe-area-inset-bottom, 0px));
-  }
-
-  @media (min-width: 48rem) {
-    .ticket-workspace--customer {
-      grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
-    }
-
-    .ticket-workspace--customer .ticket-sidebar {
-      display: block;
-    }
-  }
-
-  @media (min-width: 64rem) {
-    .ticket-workspace--operator {
-      grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
-    }
-
-    .ticket-assistant {
-      display: block;
-    }
-
-    .ticket-assistant-trigger {
-      display: none;
-    }
-  }
-
-  @media (min-width: 90rem) {
-    .ticket-workspace--operator {
-      grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr) minmax(16rem, 22rem);
-    }
-
-    .ticket-workspace--operator .ticket-sidebar {
-      display: block;
-    }
-  }
-
-  @media (max-height: 24rem) {
-    .ticket-workspace {
-      min-block-size: 20rem;
-    }
   }
 }

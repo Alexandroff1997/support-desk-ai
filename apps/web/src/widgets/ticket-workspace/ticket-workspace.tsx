@@ -1,89 +1,63 @@
 import type { Message, Ticket } from '@support-desk/contracts';
 import Link from 'next/link';
+import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import { TicketStatus } from '../../entities/ticket/ui/ticket-status';
+import { ChatScrollRegion } from '../../features/chat/ui/chat-scroll-region';
 import { ChatTimeline } from '../../features/chat/ui/chat-timeline';
 import { MessageComposer } from '../../features/chat/ui/message-composer';
-import { Dialog } from '../../shared/ui/dialog';
-import { Input } from '../../shared/ui/input';
-
-const navLinkClass = 'inline-flex min-h-11 min-w-11 items-center rounded-sm text-sm font-semibold text-action underline-offset-4 hover:underline hover:text-action-hover';
-const assistantTitleId = 'ticket-assistant-title';
+import { parseTheme, themeCookieName } from '../../features/theme/model/theme-cookie';
+import { Icon } from '../../shared/ui/icon';
+import { WorkspaceNavigation } from '../workspace-navigation/workspace-navigation';
+import { ViewButton, WorkspaceView } from './workspace-view';
 
 type NavigationLink = { href: string; label: string };
 
 type TicketWorkspaceProps = {
   ticket: Ticket;
+  orderDetails: string[];
   messages: readonly Message[];
-  viewerId: Message['authorId'];
   ticketList: ReactNode;
   listLink: NavigationLink;
   roleLink: NavigationLink;
-  assistant?: ReactNode;
+  draft?: { text: string; source?: string } | null;
 };
 
-export function TicketWorkspace({ ticket, messages, viewerId, ticketList, listLink, roleLink, assistant }: TicketWorkspaceProps) {
+export async function TicketWorkspace({ ticket, messages, ticketList, listLink, roleLink, orderDetails, draft }: TicketWorkspaceProps) {
+  const theme = parseTheme((await cookies()).get(themeCookieName)?.value);
+  const metadata = ticket.orderNumber === null ? [] : [`Заказ №${ticket.orderNumber}`, ...orderDetails];
+
   return (
-    <div className={`content-container ticket-workspace ${assistant ? 'ticket-workspace--operator' : 'ticket-workspace--customer'}`}>
-      <aside aria-label="Заявки" className="ticket-sidebar rounded-2xl border border-border bg-surface p-3">
-        <h2 className="mb-3 text-lg font-semibold">Заявки</h2>
-        {ticketList}
-      </aside>
-
-      <section aria-labelledby="ticket-subject" className="ticket-chat overflow-hidden rounded-2xl border border-border bg-surface">
-        <div className="grid gap-2 border-b border-border px-3 pb-3 sm:px-5">
-          <nav aria-label="Навигация по демо" className="flex flex-wrap items-center justify-between gap-x-3">
-            <Link href={listLink.href} className={navLinkClass}>{listLink.label}</Link>
-            <Link href={roleLink.href} className={navLinkClass}>{roleLink.label}</Link>
-          </nav>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <div className="flex min-w-0 flex-[1_1_15rem] flex-wrap items-center justify-between gap-x-4 gap-y-2 sm:justify-start">
-              <div className="min-w-0">
-                {ticket.orderNumber !== null && (
-                  <p className="text-sm font-semibold text-action">Заказ №{ticket.orderNumber}</p>
-                )}
-                <h1 id="ticket-subject" className="text-xl font-semibold tracking-tight wrap-anywhere sm:text-2xl">
-                  {ticket.subject}
-                </h1>
-              </div>
-              <TicketStatus status={ticket.status} />
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Dialog title="Детали заявки" triggerLabel="Детали заявки">
-                <p className="mb-4 text-muted wrap-anywhere">{ticket.description}</p>
-                {ticket.orderNumber !== null && (
-                  <label className="grid gap-2 text-sm font-medium">
-                    Номер заказа
-                    <Input readOnly value={ticket.orderNumber} />
-                  </label>
-                )}
-              </Dialog>
-              {assistant && (
-                <div className="ticket-assistant-trigger">
-                  <Dialog
-                    title="Помощник"
-                    triggerLabel="Помощник"
-                    inlinePanel={{ mediaQuery: '(min-width: 64rem)', focusId: assistantTitleId }}
-                  >
-                    {assistant}
-                  </Dialog>
-                </div>
-              )}
-            </div>
+    <WorkspaceView key={ticket.id}>
+      <WorkspaceNavigation
+        theme={theme} listLink={listLink} roleLink={roleLink} ticketList={ticketList}
+        ticketDetails={<ViewButton view="ticket">Заявка</ViewButton>}
+      />
+      <section aria-labelledby="ticket-subject" className="ticket-chat">
+        <div role="group" aria-label="Представление диалога" className="view-switch">
+          <ViewButton view="chat">Диалог</ViewButton>
+          <ViewButton view="ticket">Заявка</ViewButton>
+        </div>
+        <header className="chat-heading">
+          <div className="chat-title">
+            <Link href={listLink.href} aria-label="К списку диалогов"><Icon name="arrowLeft" /></Link>
+            <h1 id="ticket-subject">{ticket.subject}</h1>
           </div>
+          {metadata.length > 0 && <p className="order-summary">{metadata.join('  ·  ')}</p>}
+        </header>
+        <div className="conversation">
+          <ChatScrollRegion firstId={messages.at(0)?.id} lastId={messages.at(-1)?.id}>
+            <ChatTimeline messages={messages} />
+          </ChatScrollRegion>
+          <MessageComposer draft={draft} />
         </div>
-        <div role="region" aria-label="История переписки" tabIndex={0} className="min-w-0 overflow-y-auto overscroll-contain p-3 focus-visible:-outline-offset-2 sm:p-5">
-          <ChatTimeline messages={messages} viewerId={viewerId} />
-        </div>
-        <MessageComposer key={ticket.id} />
+        <section className="ticket-details" aria-label="Детали заявки">
+          <h2>Детали заявки</h2>
+          <TicketStatus status={ticket.status} />
+          <p>{ticket.description}</p>
+          <ViewButton view="chat">Вернуться в диалог</ViewButton>
+        </section>
       </section>
-
-      {assistant && (
-        <aside aria-label="Помощник" className="ticket-assistant rounded-2xl border border-border bg-surface p-4">
-          <h2 id={assistantTitleId} tabIndex={-1} className="mb-4 rounded-sm text-lg font-semibold">Помощник</h2>
-          {assistant}
-        </aside>
-      )}
-    </div>
+    </WorkspaceView>
   );
 }

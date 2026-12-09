@@ -1,5 +1,6 @@
 import type { Ticket } from '@support-desk/contracts';
 import Link from 'next/link';
+import { Icon } from '../../shared/ui/icon';
 import { TicketStatus } from '../../entities/ticket/ui/ticket-status';
 
 type TicketListProps = {
@@ -10,6 +11,20 @@ type TicketListProps = {
 };
 
 export function TicketList({ tickets, ticketHref, activeTicketId, showTable = false }: TicketListProps) {
+  if (activeTicketId) {
+    return (
+      <ul aria-label="Недавние диалоги" className="recent-tickets">
+        {tickets.map((ticket) => (
+          <li key={ticket.id}>
+            <Link href={ticketHref(ticket)} aria-current={ticket.id === activeTicketId ? 'page' : undefined}>
+              <Icon name="chat" /><span>{ticket.subject}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+
   return (
     <>
       <ul role="list" className={`grid gap-2 ${showTable ? 'md:hidden' : ''}`}>
