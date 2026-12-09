@@ -26,7 +26,6 @@ export function WorkspaceNavigation({ ticketList, listLink, roleLink, theme, tic
   const pathname = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
   const mobileTrigger = useRef<HTMLButtonElement>(null);
-  const homeHref = sessionAction ? listLink.href : '/';
   const listPath = listLink.href.split(/[?#]/, 1)[0];
 
   useEffect(() => {
@@ -49,7 +48,7 @@ export function WorkspaceNavigation({ ticketList, listLink, roleLink, theme, tic
         <button type="button" aria-label="Настройки" title="Настройки" aria-haspopup="dialog" aria-expanded={open} onClick={openMenu}><Icon name="settings" /></button>
       </nav>
       <aside className="workspace-sidebar" aria-label="Навигация по диалогам">
-        <AppBrand href={homeHref} />
+        <AppBrand />
         {newTicketHref ? (
           <Link href={newTicketHref} className="workspace-new-dialog"><Icon name="compose" />Новая заявка</Link>
         ) : !sessionAction && (
@@ -62,7 +61,7 @@ export function WorkspaceNavigation({ ticketList, listLink, roleLink, theme, tic
         {sessionAction ? <div className="workspace-session-link">{sessionAction}</div> : <Link href="/login" className="workspace-session-link"><Icon name="user" />Войти</Link>}
       </aside>
       <header className="workspace-mobile-header">
-        <AppBrand href={homeHref} />
+        <AppBrand />
         <button ref={mobileTrigger} type="button" aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded={open} onClick={openMenu}>
           <Icon name="menu" />
         </button>
@@ -81,7 +80,7 @@ export function WorkspaceNavigation({ ticketList, listLink, roleLink, theme, tic
           }
         }}>
           <nav aria-label="Разделы">
-            {!sessionAction && <Link href={homeHref}>Главная</Link>}
+            {!sessionAction && <Link href="/">Главная</Link>}
             <Link href={listLink.href}>{listLink.label}</Link>
             {roleLink && <Link href={roleLink.href}>{roleLink.label}</Link>}
             {newTicketHref && <Link href={newTicketHref}>Новая заявка</Link>}

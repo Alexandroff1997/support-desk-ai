@@ -16,3 +16,18 @@ it('shows one unambiguous list destination and does not mark it current on a tic
   expect(rail.getAllByRole('link')).toHaveLength(1);
   expect(rail.getByRole('link', { name: 'Мои заявки' })).not.toHaveAttribute('aria-current');
 });
+
+it('links both brands to the home route and keeps the assigned list as its own destination', () => {
+  render(<WorkspaceNavigation
+    ticketList={<div />}
+    listLink={{ href: '/desk?scope=mine', label: 'Назначенные мне' }}
+    theme="light"
+    ticketDetails={<button>Заявка</button>}
+    sessionAction={<button>Выйти</button>}
+  />);
+
+  const brands = screen.getAllByRole('link', { name: 'Support Desk' });
+  expect(brands).toHaveLength(2);
+  for (const brand of brands) expect(brand).toHaveAttribute('href', '/');
+  expect(screen.getByRole('link', { name: 'Назначенные мне' })).toHaveAttribute('href', '/desk?scope=mine');
+});
