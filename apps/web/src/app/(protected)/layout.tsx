@@ -4,5 +4,5 @@ import { SessionBoundary } from '../../entities/session/model/session-boundary';
 
 export default async function ProtectedLayout({ children }: { children: ReactNode }) {
   const user = await requireSession();
-  return <SessionBoundary key={user.id}>{children}</SessionBoundary>;
+  return <SessionBoundary key={user.id} userId={user.id}>{children}</SessionBoundary>;
 }

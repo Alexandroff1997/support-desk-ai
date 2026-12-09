@@ -1,8 +1,9 @@
 import type { User } from '@support-desk/contracts';
+import type { ReactNode } from 'react';
 import { SignOutButton } from '../../features/sign-out/ui/sign-out-button';
 import { Icon } from '../../shared/ui/icon';
 
-export function SessionWorkspace({ title, user }: { title: string; user: User }) {
+export function SessionWorkspace({ title, user, children }: { title: string; user: User; children: ReactNode }) {
   return (
     <div className="page-frame grid gap-4">
       <h1 className="page-heading">{title}</h1>
@@ -16,6 +17,7 @@ export function SessionWorkspace({ title, user }: { title: string; user: User })
         </div>
         <SignOutButton />
       </section>
+      {children}
     </div>
   );
 }

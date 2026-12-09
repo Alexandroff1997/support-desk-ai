@@ -10,11 +10,13 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:browser": "playwright test",
-    "test:session": "playwright test --config playwright.session.config.ts"
+    "test:session": "playwright test --config playwright.session.config.ts tests/session/session.spec.ts",
+    "test:tickets": "playwright test --config playwright.session.config.ts tests/session/tickets.spec.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",
     "@support-desk/contracts": "workspace:*",
+    "@tanstack/react-query": "^5.108.7",
     "next": "^16.5.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",

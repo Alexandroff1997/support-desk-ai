@@ -1,10 +1,12 @@
 'use client';
 
-import { type ReactNode, useEffect } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { type ReactNode, useEffect, useState } from 'react';
 import { sessionExpiredEvent } from '../../../shared/api/browser-client';
 import { getMe } from '../api/get-me';
 
-export function SessionBoundary({ children }: { children: ReactNode }) {
+export function SessionBoundary({ userId, children }: { userId: string; children: ReactNode }) {
+  const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   useEffect(() => {
     const controller = new AbortController();
     let pending = false;
@@ -12,7 +14,11 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
     function revalidate() {
       if (pending) return;
       pending = true;
-      void getMe(controller.signal).catch(() => {
+      void getMe(controller.signal).then((user) => {
+        if (user.id === userId) return;
+        queryClient.clear();
+        window.location.reload();
+      }).catch(() => {
         // The browser client reports a 401. Transient failures can retry on focus.
       }).finally(() => { pending = false; });
     }
@@ -22,6 +28,7 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
     }
 
     function expire() {
+      queryClient.clear();
       window.location.replace('/login?reason=expired');
     }
 
@@ -34,7 +41,7 @@ export function SessionBoundary({ children }: { children: ReactNode }) {
       window.removeEventListener('pageshow', onPageShow);
       controller.abort();
     };
-  }, []);
+  }, [queryClient, userId]);
 
-  return children;
+  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }

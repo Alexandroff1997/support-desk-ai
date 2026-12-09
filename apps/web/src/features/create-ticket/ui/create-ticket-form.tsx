@@ -1,0 +1,139 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { createTicketRequestSchema, ticketDescriptionMaxLength, ticketSubjectMaxLength, type CreateTicketRequest } from '@support-desk/contracts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { ApiError } from '../../../shared/api/api-error';
+import { Button } from '../../../shared/ui/button';
+import { Input } from '../../../shared/ui/input';
+import { ticketKeys } from '../../../entities/ticket/model/ticket-keys';
+import { createTicket, listCategories } from '../../../entities/ticket/api/tickets';
+
+function validationMessage(path: PropertyKey | undefined, code: string) {
+  if (path === 'subject') {
+    if (code === 'too_small') return 'Укажите тему заявки.';
+    if (code === 'too_big') return `Максимальная длина темы — ${ticketSubjectMaxLength} символов.`;
+    return 'Проверьте тему заявки.';
+  }
+  if (path === 'description') {
+    if (code === 'too_small') return 'Опишите проблему.';
+    if (code === 'too_big') return `Максимальная длина описания — ${ticketDescriptionMaxLength} символов.`;
+    return 'Проверьте описание заявки.';
+  }
+  if (path === 'categoryId') return 'Выберите категорию из списка.';
+  return undefined;
+}
+
+export function CreateTicketForm() {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const categoriesQuery = useQuery({
+    queryKey: ticketKeys.categories,
+    queryFn: ({ signal }) => listCategories(signal),
+  });
+  const {
+    register,
+    handleSubmit,
+    formState: { errors, isSubmitting },
+  } = useForm<CreateTicketRequest>({
+    resolver: zodResolver(createTicketRequestSchema, {
+      error: (issue) => validationMessage(issue.path?.[0], issue.code),
+    }),
+    defaultValues: { subject: '', description: '', categoryId: undefined },
+  });
+
+  const submit = handleSubmit(async (request) => {
+    setSubmitError(null);
+    try {
+      const ticket = await createTicket(request);
+      await queryClient.invalidateQueries({ queryKey: ticketKeys.list('mine') });
+      router.push(`/tickets/${ticket.id}`);
+    } catch (error) {
+      if (error instanceof ApiError && (error.status === 0 || error.status >= 500)) {
+        setSubmitError('Сервис временно недоступен. Попробуйте создать заявку ещё раз.');
+      } else {
+        setSubmitError('Не удалось создать заявку. Попробуйте ещё раз.');
+      }
+    }
+  });
+
+  return (
+    <form className="app-panel space-y-5 p-4 sm:p-6" method="post" onSubmit={submit} noValidate aria-busy={isSubmitting}>
+      <div className="space-y-2">
+        <label className="block text-sm font-medium" htmlFor="ticket-subject">Тема</label>
+        <Input
+          id="ticket-subject"
+          maxLength={ticketSubjectMaxLength}
+          required
+          aria-invalid={Boolean(errors.subject)}
+          aria-describedby={errors.subject ? 'ticket-subject-error' : undefined}
+          {...register('subject')}
+        />
+        {errors.subject && (
+          <p className="text-sm text-error" id="ticket-subject-error">
+            {errors.subject.message ?? 'Укажите тему заявки.'}
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <label className="block text-sm font-medium" htmlFor="ticket-description">Описание</label>
+        <textarea
+          id="ticket-description"
+          className="min-h-36 w-full rounded-(--support-control-radius) border border-control-border bg-canvas px-4 py-3 text-foreground placeholder:text-muted disabled:cursor-not-allowed disabled:bg-panel"
+          maxLength={ticketDescriptionMaxLength}
+          required
+          aria-invalid={Boolean(errors.description)}
+          aria-describedby={errors.description ? 'ticket-description-error' : undefined}
+          {...register('description')}
+        />
+        {errors.description && (
+          <p className="text-sm text-error" id="ticket-description-error">
+            {errors.description.message ?? 'Опишите проблему.'}
+          </p>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <label className="block text-sm font-medium" htmlFor="ticket-category">Категория (необязательно)</label>
+        <select
+          id="ticket-category"
+          className="min-h-11 w-full rounded-(--support-control-radius) border border-control-border bg-canvas px-4 py-2 text-foreground disabled:cursor-not-allowed disabled:bg-panel"
+          disabled={categoriesQuery.isPending || categoriesQuery.isError}
+          aria-invalid={Boolean(errors.categoryId)}
+          aria-describedby={errors.categoryId ? 'ticket-category-error' : undefined}
+          {...register('categoryId', { setValueAs: (value: string) => value || undefined })}
+        >
+          <option value="">Без категории</option>
+          {categoriesQuery.data?.items.map((category) => (
+            <option key={category.id} value={category.id}>{category.name}</option>
+          ))}
+        </select>
+        {categoriesQuery.isPending && <p className="text-sm text-muted" role="status">Загружаем категории…</p>}
+        {categoriesQuery.isError && (
+          <div className="flex items-center gap-3" role="alert">
+            <p className="text-sm text-error">Не удалось загрузить категории.</p>
+            <Button type="button" variant="secondary" onClick={() => void categoriesQuery.refetch()}>
+              Повторить
+            </Button>
+          </div>
+        )}
+        {errors.categoryId && (
+          <p className="text-sm text-error" id="ticket-category-error">{errors.categoryId.message}</p>
+        )}
+      </div>
+
+      <div className="space-y-3">
+        {submitError && <p className="text-sm text-error" role="alert">{submitError}</p>}
+        {isSubmitting && <p className="text-sm text-muted" role="status">Создаём заявку…</p>}
+        <Button type="submit" className="w-full" disabled={isSubmitting}>
+          {isSubmitting ? 'Создаём заявку…' : 'Создать заявку'}
+        </Button>
+      </div>
+    </form>
+  );
+}

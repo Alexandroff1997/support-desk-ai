@@ -1,12 +1,11 @@
 import type { Message, Ticket } from '@support-desk/contracts';
 import Link from 'next/link';
-import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
 import { TicketStatus } from '../../entities/ticket/ui/ticket-status';
 import { ChatScrollRegion } from '../../features/chat/ui/chat-scroll-region';
 import { ChatTimeline } from '../../features/chat/ui/chat-timeline';
-import { MessageComposer } from '../../features/chat/ui/message-composer';
-import { parseTheme, themeCookieName } from '../../features/theme/model/theme-cookie';
+import { MessageComposer, type MessageComposerProps } from '../../features/chat/ui/message-composer';
+import type { Theme } from '../../features/theme/model/theme-cookie';
 import { Icon } from '../../shared/ui/icon';
 import { WorkspaceNavigation } from '../workspace-navigation/workspace-navigation';
 import { ViewButton, WorkspaceView } from './workspace-view';
@@ -19,18 +18,27 @@ type TicketWorkspaceProps = {
   messages: readonly Message[];
   ticketList: ReactNode;
   listLink: NavigationLink;
-  roleLink: NavigationLink;
+  roleLink?: NavigationLink;
+  theme: Theme;
+  newTicketHref?: string;
+  sessionAction?: ReactNode;
+  actions?: ReactNode;
+  managed?: boolean;
+  composer?: MessageComposerProps;
   draft?: { text: string; source?: string } | null;
 };
 
-export async function TicketWorkspace({ ticket, messages, ticketList, listLink, roleLink, orderDetails, draft }: TicketWorkspaceProps) {
-  const theme = parseTheme((await cookies()).get(themeCookieName)?.value);
+export function TicketWorkspace({
+  ticket, messages, ticketList, listLink, roleLink, orderDetails, draft, theme,
+  newTicketHref, sessionAction, actions, managed, composer,
+}: TicketWorkspaceProps) {
   const metadata = ticket.orderNumber === null ? [] : [`Заказ №${ticket.orderNumber}`, ...orderDetails];
 
   return (
     <WorkspaceView key={ticket.id}>
       <WorkspaceNavigation
         theme={theme} listLink={listLink} roleLink={roleLink} ticketList={ticketList}
+        newTicketHref={newTicketHref} sessionAction={sessionAction}
         ticketDetails={<ViewButton view="ticket">Заявка</ViewButton>}
       />
       <section aria-labelledby="ticket-subject" className="ticket-chat">
@@ -44,18 +52,26 @@ export async function TicketWorkspace({ ticket, messages, ticketList, listLink, 
             <h1 id="ticket-subject">{ticket.subject}</h1>
           </div>
           {metadata.length > 0 && <p className="order-summary">{metadata.join('  ·  ')}</p>}
+          {managed && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <TicketStatus status={ticket.status} />
+            </div>
+          )}
         </header>
         <div className="conversation workspace-pattern">
           <ChatScrollRegion firstId={messages.at(0)?.id} lastId={messages.at(-1)?.id}>
             <ChatTimeline messages={messages} />
           </ChatScrollRegion>
-          <MessageComposer draft={draft} />
+          <MessageComposer draft={draft} {...composer} />
         </div>
         <section className="ticket-details" aria-label="Детали заявки">
           <h2>Детали заявки</h2>
           <TicketStatus status={ticket.status} />
           <p>{ticket.description}</p>
-          <ViewButton view="chat" className="app-action cursor-pointer bg-selection text-foreground hover:bg-panel">Вернуться в диалог</ViewButton>
+          <div className="flex flex-wrap items-center gap-2">
+            {actions}
+            <ViewButton view="chat" className="app-action cursor-pointer bg-selection text-foreground hover:bg-panel">Вернуться в диалог</ViewButton>
+          </div>
         </section>
       </section>
     </WorkspaceView>

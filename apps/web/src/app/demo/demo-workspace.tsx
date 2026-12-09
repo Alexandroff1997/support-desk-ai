@@ -1,10 +1,13 @@
 import type { Ticket } from '@support-desk/contracts';
+import { cookies } from 'next/headers';
+import { parseTheme, themeCookieName } from '../../features/theme/model/theme-cookie';
 import { TicketList } from '../../widgets/ticket-list/ticket-list';
 import { TicketWorkspace } from '../../widgets/ticket-workspace/ticket-workspace';
 import { demoDeliveryLabel, demoDraft, demoMessages, demoOrder, demoTickets } from '../demo-ticket';
 import { demoListHref, demoListLabel, demoTicketHref, type DemoRole } from './demo-routes';
 
-export function DemoWorkspace({ role, ticket }: { role: DemoRole; ticket: Ticket }) {
+export async function DemoWorkspace({ role, ticket }: { role: DemoRole; ticket: Ticket }) {
+  const theme = parseTheme((await cookies()).get(themeCookieName)?.value);
   const operator = role === 'operator';
   const alternateRole = operator ? 'customer' : 'operator';
   const draft = demoDraft.ticketId === ticket.id ? {
@@ -16,6 +19,7 @@ export function DemoWorkspace({ role, ticket }: { role: DemoRole; ticket: Ticket
     <TicketWorkspace
       key={`${role}-${ticket.id}`}
       ticket={ticket}
+      theme={theme}
       orderDetails={ticket.orderNumber === demoOrder.number ? [demoOrder.statusLabel, demoDeliveryLabel] : []}
       messages={demoMessages.filter((message) => message.ticketId === ticket.id)}
       ticketList={(

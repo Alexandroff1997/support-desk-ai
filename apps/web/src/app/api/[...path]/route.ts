@@ -4,11 +4,20 @@ import { loginPath, logoutPath, mePath } from '../../../entities/session/api/end
 import { apiRequestSignal } from '../../../shared/api/request';
 import { internalApiUrl, sessionCookieHeader } from '../../../shared/api/server-client';
 
-async function forwardSessionRequest(request: NextRequest): Promise<Response> {
+const ticketPath = /^\/api\/tickets\/[\da-f-]{36}(?:\/(claim|close|messages))?$/i;
+
+async function forwardApiRequest(request: NextRequest): Promise<Response> {
   const pathname = request.nextUrl.pathname;
   const isLogin = request.method === 'POST' && pathname === loginPath;
   const isLogout = request.method === 'POST' && pathname === logoutPath;
-  if (!(isLogin || isLogout || (request.method === 'GET' && pathname === mePath))) {
+  const ticket = ticketPath.exec(pathname);
+  const action = ticket?.[1];
+  const ticketGet = request.method === 'GET' && (
+    ['/api/categories', '/api/tickets/mine', '/api/tickets/queue'].includes(pathname) ||
+    (ticket !== null && (action === undefined || action === 'messages'))
+  );
+  const ticketPost = request.method === 'POST' && (pathname === '/api/tickets' || action !== undefined);
+  if (!(isLogin || isLogout || ticketGet || ticketPost || (request.method === 'GET' && pathname === mePath))) {
     return Response.json({ code: 'NOT_FOUND', message: 'Not found' }, { status: 404 });
   }
 
@@ -21,7 +30,7 @@ async function forwardSessionRequest(request: NextRequest): Promise<Response> {
   if (session && !isLogin) headers.set('cookie', sessionCookieHeader(session));
 
   const signal = apiRequestSignal(request.signal);
-  const body = isLogin ? request.body : null;
+  const body = request.method === 'POST' ? request.body : null;
   const init: RequestInit & { duplex?: 'half' } = {
     method: request.method,
     headers,
@@ -33,7 +42,9 @@ async function forwardSessionRequest(request: NextRequest): Promise<Response> {
   };
 
   try {
-    const upstream = await fetch(internalApiUrl(pathname), init);
+    const upstreamUrl = internalApiUrl(pathname as `/api/${string}`);
+    upstreamUrl.search = request.nextUrl.search;
+    const upstream = await fetch(upstreamUrl, init);
     const responseHeaders = new Headers({ 'cache-control': 'no-store' });
     for (const name of ['content-type', 'retry-after']) {
       const value = upstream.headers.get(name);
@@ -56,4 +67,4 @@ async function forwardSessionRequest(request: NextRequest): Promise<Response> {
   }
 }
 
-export { forwardSessionRequest as GET, forwardSessionRequest as POST };
+export { forwardApiRequest as GET, forwardApiRequest as POST };
