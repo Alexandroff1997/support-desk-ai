@@ -32,7 +32,7 @@ export function ThemePicker({ initialTheme }: ThemePickerProps) {
     <label className="inline-flex min-h-11 items-center gap-2 text-sm text-foreground">
       <span className="sr-only sm:not-sr-only">Тема</span>
       <select
-        className="min-h-11 min-w-11 rounded-md border border-control-border bg-surface px-3 text-foreground"
+        className="min-h-11 min-w-11 cursor-pointer rounded-full border border-control-border bg-surface px-3 text-foreground"
         onChange={handleThemeChange}
         value={theme}
       >

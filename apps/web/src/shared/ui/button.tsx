@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 
 const variants = {
   primary: 'border-transparent bg-action text-on-action hover:bg-action-hover',
-  secondary: 'border-control-border bg-surface text-foreground hover:bg-canvas',
+  secondary: 'border-control-border bg-surface text-foreground hover:bg-selection',
 };
 
 type ButtonProps = ComponentProps<'button'> & {
@@ -19,7 +19,7 @@ export function Button({
     <button
       {...props}
       type={type}
-      className={`inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-lg border px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
+      className={`app-action cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${className}`}
     />
   );
 }

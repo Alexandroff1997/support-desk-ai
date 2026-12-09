@@ -4,7 +4,7 @@
 
 @layer base {
   html {
-    font-family: system-ui, sans-serif;
+    font-family: var(--support-font);
   }
 
   body {
@@ -17,7 +17,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--support-focus);
+    outline: 2px solid var(--support-action);
     outline-offset: 3px;
   }
 
@@ -29,6 +29,42 @@
 @utility content-container {
   width: min(100% - 2rem, 112rem);
   margin-inline: auto;
+}
+
+@utility page-frame {
+  width: min(100% - 2rem, 64rem);
+  margin-inline: auto;
+  padding-block: clamp(1rem, 4vw, 3rem);
+}
+
+@utility app-panel {
+  border: 1px solid var(--support-border);
+  border-radius: var(--support-radius);
+  background-color: var(--support-surface);
+}
+
+@utility page-heading {
+  border-radius: var(--support-radius);
+  background-color: var(--support-panel);
+  padding: 0.85rem clamp(1rem, 2.4vw, 1.5rem);
+  font-size: clamp(1.625rem, 3.4vw, 2.375rem);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+}
+
+@utility app-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0.5rem 1rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 
 @layer components {
@@ -48,5 +84,49 @@
 
   body:has(.ticket-workspace) > header {
     display: none;
+  }
+
+  .app-main:has(.session-login) {
+    display: grid;
+  }
+
+  .app-brand {
+    display: flex;
+    align-items: center;
+    width: fit-content;
+    min-height: 50px;
+    gap: 8px;
+    font-size: 25px;
+    font-weight: 675;
+    line-height: 1.2;
+    letter-spacing: -0.055em;
+    white-space: nowrap;
+  }
+
+  .app-brand svg { flex: none; width: 51px; height: 38px; }
+  .app-header .app-brand { font-size: clamp(1.125rem, 4vw, 1.5625rem); }
+  .app-header .app-brand svg { width: 44px; }
+
+  .workspace-pattern {
+    isolation: isolate;
+    position: relative;
+  }
+
+  .workspace-pattern::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    pointer-events: none;
+    background: var(--support-pattern);
+    mask: url('/chat-pattern.svg') 4px 0 / 370px 210px repeat;
+  }
+
+  .app-main:has(.ticket-workspace)::before {
+    display: none;
+  }
+
+  @media (max-width: 51.999rem) {
+    .workspace-pattern::before { mask-size: 290px 165px; }
   }
 }

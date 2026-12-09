@@ -1,8 +1,4 @@
 .message-composer {
-  --composer-placeholder: light-dark(#495573, #d1d1d1);
-  --composer-background: light-dark(rgb(244 246 252 / 81%), rgb(43 45 47 / 81%));
-  --composer-draft: light-dark(#ebf2fb, #20272e);
-  --draft-button: light-dark(#dce3ee, #30363a);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -13,8 +9,8 @@
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  border-radius: 20px;
-  background: var(--composer-draft);
+  border-radius: var(--support-radius);
+  background: var(--support-draft);
 }
 .ai-draft {
   display: grid;
@@ -35,7 +31,7 @@
   display: var(--dark-control, none);
   min-width: 0;
   padding-left: 18px;
-  border-left: 1px solid #52585e;
+  border-left: 1px solid var(--support-draft-divider);
   font-size: 17px;
   overflow-wrap: anywhere;
 }
@@ -47,7 +43,7 @@
   overflow-wrap: anywhere;
   white-space: pre-wrap;
   padding: var(--draft-text-padding, 0);
-  background: light-dark(transparent, #2e3439);
+  background: var(--support-draft-text);
   border-radius: 19px;
   font-size: 22px;
   line-height: 1.3;
@@ -62,7 +58,7 @@
   min-height: 49px;
   padding: 6px clamp(12px, 2vw, 28px);
   border-radius: 25px;
-  background: var(--draft-button);
+  background: var(--support-draft-action);
   font-size: clamp(17px, 1.55vw, 21px);
   font-weight: 550;
   line-height: 1.2;
@@ -82,8 +78,8 @@
   min-height: var(--composer-height, 60px);
   padding: 5px 12px;
   border-radius: 32px;
-  background: var(--composer-background);
-  box-shadow: 0 3px 12px light-dark(rgb(43 54 78 / 16%), transparent);
+  background: var(--support-composer-surface);
+  box-shadow: var(--support-composer-shadow);
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
 }
@@ -96,7 +92,7 @@
   border-radius: 50%;
   cursor: pointer;
 }
-.composer-send { color: var(--composer-placeholder); }
+.composer-send { color: var(--support-composer-ink); }
 .composer-send:disabled { cursor: default; }
 .composer-attachment svg, .composer-send svg { width: 29px; height: 29px; }
 .composer-attachment__plus { display: var(--dark-control, none); }
@@ -115,7 +111,7 @@
   line-height: 1.3;
   outline-offset: 1px;
 }
-.composer-capsule textarea::placeholder { color: var(--composer-placeholder); opacity: 1; }
+.composer-capsule textarea::placeholder { color: var(--support-composer-ink); opacity: 1; }
 .composer-files { max-height: 10dvh; overflow: auto; }
 .composer-files li { display: flex; align-items: center; justify-content: space-between; gap: 10px; overflow-wrap: anywhere; }
 .composer-files button { padding: 5px; text-decoration: underline; }

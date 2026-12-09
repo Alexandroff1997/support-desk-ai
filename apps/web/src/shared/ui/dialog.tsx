@@ -61,7 +61,7 @@ export function Dialog({ title, triggerLabel, children, inlinePanel }: DialogPro
         aria-labelledby={titleId}
         onClose={restoreFocus}
         onKeyDown={containTabFocus}
-        className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-border bg-surface p-5 text-foreground shadow-xl sm:p-6"
+        className="app-panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-5 text-foreground shadow-xl sm:p-6"
       >
         <h2 id={titleId} className="text-xl font-semibold">{title}</h2>
         <div className="mt-4">{children}</div>

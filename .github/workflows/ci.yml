@@ -87,6 +87,22 @@ jobs:
             'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -f -' \
             < infra/postgres/check-boundaries.sql
 
+      - name: Build web session test application
+        run: pnpm --filter @support-desk/web run build
+
+      - name: Install Chromium for session tests
+        run: pnpm --filter @support-desk/web exec playwright install --with-deps chromium
+
+      - name: Verify browser sessions against Nest API
+        run: |
+          set -a
+          . ./.env
+          set +a
+          NODE_ENV=test DEMO_SEED=1 pnpm --filter @support-desk/api run seed
+          pnpm --filter @support-desk/web run test:session
+          pnpm infra:compose exec -T postgres sh -ec \
+            'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "TRUNCATE support.sessions, support.auth_login_limits"'
+
       - name: Verify REST workflow and transactions
         run: |
           set -a
