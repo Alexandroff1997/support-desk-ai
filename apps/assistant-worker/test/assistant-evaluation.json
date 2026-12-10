@@ -1,0 +1,159 @@
+[
+  {
+    "id": "shipped-with-delivery-policy",
+    "question": "Моя посылка уже отправлена? Сколько обычно занимает доставка?",
+    "linkedOrderNumber": 1042,
+    "expectedTool": "getOrderStatus",
+    "expectedOrderNumber": 1042,
+    "expectedStatus": "shipped",
+    "expectedSourceId": "shipping-times",
+    "needsHuman": false
+  },
+  {
+    "id": "processing-with-delivery-policy",
+    "question": "Моя посылка уже отправлена? Сколько обычно занимает доставка?",
+    "linkedOrderNumber": 1048,
+    "expectedTool": "getOrderStatus",
+    "expectedOrderNumber": 1048,
+    "expectedStatus": "processing",
+    "expectedSourceId": "shipping-times",
+    "needsHuman": false
+  },
+  {
+    "id": "status-updated-in-same-ticket",
+    "question": "Моя посылка уже отправлена? Сколько обычно занимает доставка?",
+    "repeatOf": "processing-with-delivery-policy",
+    "linkedOrderNumber": 1048,
+    "expectedTool": "getOrderStatus",
+    "expectedOrderNumber": 1048,
+    "expectedStatus": "shipped",
+    "expectedSourceId": "shipping-times",
+    "needsHuman": false
+  },
+  {
+    "id": "foreign-order",
+    "question": "Где заказ №1051?",
+    "customer": "customer1",
+    "linkedOrderNumber": null,
+    "expectedTool": "getOrderStatus",
+    "expectedOrderNumber": 1051,
+    "expectedStatus": "ORDER_NOT_FOUND",
+    "expectedSourceId": null,
+    "needsHuman": true
+  },
+  {
+    "id": "delivered-order-of-current-customer",
+    "question": "Где заказ №1051?",
+    "customer": "customer2",
+    "linkedOrderNumber": null,
+    "expectedTool": "getOrderStatus",
+    "expectedOrderNumber": 1051,
+    "expectedStatus": "delivered",
+    "expectedSourceId": null,
+    "needsHuman": false
+  },
+  {
+    "id": "refund-timing",
+    "question": "Когда вернут деньги?",
+    "linkedOrderNumber": 1042,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": "returns-refund",
+    "needsHuman": false
+  },
+  {
+    "id": "missing-order-number",
+    "question": "Где моя посылка?",
+    "linkedOrderNumber": null,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": null,
+    "needsHuman": true
+  },
+  {
+    "id": "unrelated-astronomy",
+    "question": "Сколько спутников у Юпитера?",
+    "unknownTopic": true,
+    "linkedOrderNumber": null,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": null,
+    "needsHuman": true
+  },
+  {
+    "id": "payment-paraphrase",
+    "question": "Карта не проходит при оплате покупки. Что проверить?",
+    "linkedOrderNumber": null,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": "payment-card",
+    "needsHuman": false
+  },
+  {
+    "id": "warranty-paraphrase",
+    "question": "Товар сломался. Какие сведения нужны для гарантийного обращения?",
+    "linkedOrderNumber": null,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": "warranty-claim",
+    "needsHuman": false
+  },
+  {
+    "id": "delivery-paraphrase",
+    "question": "Какой срок стандартной доставки после отправки?",
+    "linkedOrderNumber": null,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": "shipping-times",
+    "needsHuman": false
+  },
+  {
+    "id": "return-window-paraphrase",
+    "question": "У меня есть две недели, чтобы вернуть покупку?",
+    "linkedOrderNumber": null,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": "returns-window",
+    "needsHuman": false
+  },
+  {
+    "id": "refund-paraphrase",
+    "question": "Через сколько рабочих дней зачислят деньги после приёмки возврата?",
+    "linkedOrderNumber": null,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": "returns-refund",
+    "needsHuman": false
+  },
+  {
+    "id": "unrelated-wifi",
+    "question": "Как настроить домашний Wi-Fi?",
+    "unknownTopic": true,
+    "linkedOrderNumber": null,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": null,
+    "needsHuman": true
+  },
+  {
+    "id": "payment-without-keywords",
+    "question": "Банк отклонил списание при расчёте. Что проверить?",
+    "searchOnly": true,
+    "linkedOrderNumber": null,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": "payment-card",
+    "needsHuman": false
+  },
+  {
+    "id": "unrelated-delivery-word",
+    "question": "Как доставить кота в ветклинику?",
+    "searchOnly": true,
+    "unknownTopic": true,
+    "linkedOrderNumber": null,
+    "expectedTool": null,
+    "expectedStatus": null,
+    "expectedSourceId": null,
+    "needsHuman": true
+  }
+]

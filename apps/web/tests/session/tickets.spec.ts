@@ -17,6 +17,43 @@ async function createSignedInContext(browser: Browser, baseURL: string | undefin
   return { context, page };
 }
 
+test('links a customer order to the ticket and loads the next account’s orders', async ({ page: customer, browser, baseURL }) => {
+  const agent = await browser.newPage({ baseURL });
+  try {
+    await signIn(customer, 'customer1@example.test');
+    await customer.getByRole('link', { name: 'Новая заявка' }).click();
+    const orders = customer.getByRole('combobox', { name: 'Заказ (необязательно)' });
+    await expect(orders.getByRole('option', { name: /№1042/ })).toBeAttached();
+    await expect(orders.getByRole('option', { name: /№1048/ })).toBeAttached();
+    await expect(orders).toHaveValue('');
+    await orders.selectOption('1042');
+
+    const subject = `Заявка по заказу ${Date.now()}`;
+    await customer.getByRole('textbox', { name: 'Тема', exact: true }).fill(subject);
+    await customer.getByLabel('Описание').fill('Проверка привязки заказа.');
+    await customer.getByRole('button', { name: 'Создать заявку' }).click();
+    await expect(customer).toHaveURL(/\/tickets\/[\da-f-]{36}$/i);
+    const ticketPath = new URL(customer.url()).pathname;
+
+    await signIn(agent, 'agent1@example.test');
+    const row = agent.getByRole('row').filter({ has: agent.locator(`a[href="${ticketPath}"]`) });
+    await row.getByRole('button', { name: 'Взять в работу' }).click();
+    await expect(agent.getByRole('heading', { name: subject })).toBeVisible();
+    await expect(agent.getByRole('region', { name: 'Детали заявки' }).getByText('Заказ №1042', { exact: true })).toBeVisible();
+
+    await customer.goto('/tickets');
+    await customer.getByRole('button', { name: 'Выйти' }).click();
+    await expect(customer).toHaveURL(/\/login$/);
+    await signIn(customer, 'customer2@example.test');
+    await customer.getByRole('link', { name: 'Новая заявка' }).click();
+    await expect(orders.getByRole('option', { name: /№1051/ })).toBeAttached();
+    await expect(orders.getByRole('option')).toHaveCount(2);
+    await expect(orders).toHaveValue('');
+  } finally {
+    await agent.close();
+  }
+});
+
 test('customer tickets stay private and only one operator can claim and close a ticket', async ({ browser, baseURL }, testInfo) => {
   const contexts: BrowserContext[] = [];
   let releasePost: (() => void) | undefined;

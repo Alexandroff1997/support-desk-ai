@@ -4,7 +4,7 @@ import { CreateTicketForm } from '../../../../features/create-ticket/ui/create-t
 import { Icon } from '../../../../shared/ui/icon';
 
 export default async function NewTicketPage() {
-  await requireSession('customer', '/tickets/new');
+  const user = await requireSession('customer', '/tickets/new');
 
   return (
     <div className="page-frame grid max-w-2xl gap-4">
@@ -12,7 +12,7 @@ export default async function NewTicketPage() {
         <Icon name="arrowLeft" className="size-5" /> Мои заявки
       </Link>
       <h1 className="page-heading">Новая заявка</h1>
-      <CreateTicketForm />
+      <CreateTicketForm userId={user.id} />
     </div>
   );
 }

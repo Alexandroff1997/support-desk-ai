@@ -7,32 +7,48 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { OrderToolResult } from '@support-desk/contracts';
 import type { AppConfig } from '../../config/env.schema';
 import {
   AssistantFailure,
-  FixtureAssistantModel,
+  expectedOrderNumber,
+  invalidOrderToolArguments,
+  isOrderStatusQuestion,
+  providerDraftRefused,
+  reportsOrderStatus,
+  requestedPolicy,
+  reviewDraft,
   validateDraft,
+  validateOrderStatusArguments,
+  type AssistantTurnDraft,
+  type AssistantTurnInput,
 } from './assistant-model';
 import { createAssistantModel } from './configured-model';
-import { DraftJobRepository, type DraftJob } from './draft-job.repository';
+import { DraftAttemptBudget, DraftAttemptTimeout } from './draft-attempt';
+import {
+  DraftJobRepository,
+  maxDraftJobAttempts,
+  type DraftJob,
+} from './draft-job.repository';
 import { KnowledgeRepository } from './knowledge';
 import { SupportClient } from './support-client';
 
-function requestedOrder(
-  question: string,
-  linked: number | null,
-): number | null {
-  const wantsStatus =
-    /статус|где|отслеж|трек|когда|status|where|track|when/i.test(question);
-  if (!wantsStatus) return null;
+const reviewMessages = {
+  'missing-order-number': 'Уточните, пожалуйста, номер заказа.',
+  'order-not-found': 'Уточните, пожалуйста, номер заказа.',
+  'order-tool-unavailable': 'Статус заказа оператор проверит вручную.',
+  'order-status-unverified': 'Статус заказа оператор проверит вручную.',
+  'no-evidence':
+    'Уточните, пожалуйста, детали обращения. Оператор проверит ваш вопрос.',
+  'model-refusal': 'Оператор проверит обращение и уточнит ответ.',
+  'unverified-policy': '',
+};
 
-  const explicit =
-    /(?:заказ\p{L}*|order)\s*[№#]?\s*(\d{1,10})(?!\d)|[№#]\s*(\d{1,10})(?!\d)/iu.exec(
-      question,
-    );
-  if (!explicit) return linked;
-  const number = Number(explicit[1] ?? explicit[2]);
-  return number > 0 && number <= 2_147_483_647 ? number : null;
+interface GeneratedDraft {
+  draft: AssistantTurnDraft;
+  model: string | null;
+  order: OrderToolResult | null;
+  template?: keyof typeof reviewMessages;
 }
 
 @Injectable()
@@ -41,7 +57,6 @@ export class DraftRunnerService
 {
   private readonly logger = new Logger(DraftRunnerService.name);
   private readonly stop = new AbortController();
-  private readonly fallback = new FixtureAssistantModel();
   private readonly model;
   private readonly enabled: boolean;
   private task?: Promise<void>;
@@ -91,56 +106,177 @@ export class DraftRunnerService
   }
 
   private async process(job: DraftJob): Promise<void> {
+    const attempt = new DraftAttemptBudget(job.leaseRemainingMs);
     try {
-      const context = await this.support.context(job);
-      const trigger = context.messages.at(-1)!;
-      if (trigger.authorRole !== 'customer') {
+      const context = await attempt.run((signal) =>
+        this.support.context(job, signal),
+      );
+      const trigger = context.messages.at(-1);
+      if (trigger?.authorRole !== 'customer') {
         throw new AssistantFailure('Trigger is not a customer message', false);
       }
       const question = trigger.text;
-      const orderNumber = requestedOrder(question, context.orderNumber);
-      // One tool call per attempt, selected from the verified trigger before generating a draft.
-      const order = orderNumber
-        ? await this.support.orderStatus(job, orderNumber)
-        : null;
-      const sources = await this.knowledge.find(this.model, question);
-      const input = {
+      const sources = await attempt.run((signal) =>
+        this.knowledge.find(this.model, question, signal),
+      );
+      const input: AssistantTurnInput = {
         question,
         ticket: { subject: context.subject, description: context.description },
-        history: context.messages.slice(-12).map(({ authorRole, text }) => ({
-          authorRole,
-          text: text.slice(0, 1200),
-        })),
+        history: context.messages
+          .slice(-13, -1)
+          .map(({ authorRole, text }) => ({
+            authorRole,
+            text: text.slice(0, 1200),
+          })),
         sources,
-        order,
+        linkedOrderNumber: context.orderNumber,
       };
-      const model = sources.length === 0 ? this.fallback : this.model;
-      const generated = validateDraft(await model.draft(input), sources);
+      const { draft, model, order, template } = await this.generate(
+        job,
+        input,
+        attempt,
+      );
+      const { needsHuman, ...output } = draft;
+      const generated = validateDraft(output, sources);
       await this.jobs.complete(
         job,
         {
           id: randomUUID(),
           sourceMessageId: job.sourceMessageId,
           createdAt: new Date().toISOString(),
-          needsHuman: sources.length === 0 || (order !== null && 'code' in order),
+          needsHuman,
           ...generated,
         },
         {
           triggerSeq: context.triggerSeq,
-          model:
-            model === this.fallback
-              ? this.fallback.embeddingModel
-              : this.model.embeddingModel,
+          mode: this.model.mode,
+          model,
+          embeddingModel: this.model.embeddingModel,
           sourceIds: sources.map((source) => source.sourceId),
+          citedSourceIds: generated.citations.map(
+            (citation) => citation.sourceId,
+          ),
           order,
+          tool:
+            order || template === 'order-tool-unavailable'
+              ? {
+                  name: 'getOrderStatus',
+                  outcome: !order
+                    ? 'unavailable'
+                    : 'status' in order
+                      ? 'success'
+                      : 'not-found',
+                }
+              : null,
+          durationMs: attempt.durationMs,
+          origin: template ? 'template' : 'model',
+          template,
         },
       );
     } catch (error) {
       const failure =
         error instanceof AssistantFailure
           ? error
-          : new AssistantFailure('Draft processing failed', true);
+          : new AssistantFailure(
+              error instanceof DraftAttemptTimeout
+                ? error.message
+                : 'Draft processing failed',
+              true,
+            );
       await this.jobs.fail(job, failure.code, failure.retryable);
+    } finally {
+      attempt.dispose();
+    }
+  }
+
+  private async generate(
+    job: DraftJob,
+    input: AssistantTurnInput,
+    attempt: DraftAttemptBudget,
+  ): Promise<GeneratedDraft> {
+    let order: OrderToolResult | null = null;
+    const policy = requestedPolicy(input);
+    const review = (
+      template: keyof typeof reviewMessages,
+      text = reviewMessages[template],
+    ): GeneratedDraft => ({
+      draft: reviewDraft(policy?.source, text, order),
+      model: null,
+      order,
+      template,
+    });
+
+    try {
+      const turn = await attempt.run((signal) =>
+        this.model.startTurn(input, signal),
+      );
+      if (turn.kind === 'draft') {
+        if (isOrderStatusQuestion(input.question)) {
+          return review(
+            expectedOrderNumber(input) === null
+              ? 'missing-order-number'
+              : 'order-status-unverified',
+          );
+        }
+        if (reportsOrderStatus(turn.draft.text))
+          return review('order-status-unverified');
+        if (turn.draft.citationIds.length === 0) return review('no-evidence');
+        return { order, draft: turn.draft, model: turn.model };
+      }
+
+      const { orderNumber } = validateOrderStatusArguments(
+        turn.call.arguments,
+        input,
+      );
+      try {
+        order = await attempt.run((signal) =>
+          this.support.orderStatus(job, orderNumber, signal),
+        );
+      } catch (error) {
+        if (
+          (error instanceof DraftAttemptTimeout ||
+            (error instanceof AssistantFailure && error.retryable)) &&
+          job.attempts >= maxDraftJobAttempts
+        ) {
+          return review('order-tool-unavailable');
+        }
+        throw error;
+      }
+      const result = order;
+      if ('code' in result) return review('order-not-found');
+
+      const { draft, model } = await attempt.run((signal) =>
+        this.model.finishTurn(
+          input,
+          {
+            turn,
+            toolCallId: turn.call.id,
+            result,
+          },
+          signal,
+        ),
+      );
+      if (
+        policy &&
+        (!policy.source || !draft.citationIds.includes(policy.source.sourceId))
+      ) {
+        return review(
+          'unverified-policy',
+          policy.source ? '' : policy.reviewText,
+        );
+      }
+      return { order, draft, model };
+    } catch (error) {
+      if (error instanceof AssistantFailure) {
+        if (error.code === providerDraftRefused) return review('model-refusal');
+        if (
+          error.code === invalidOrderToolArguments &&
+          expectedOrderNumber(input) === null
+        ) {
+          return review('missing-order-number');
+        }
+      }
+      throw error;
     }
   }
 }

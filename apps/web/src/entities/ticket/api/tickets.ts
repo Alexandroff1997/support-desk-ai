@@ -2,6 +2,7 @@ import {
   categoryListResponseSchema,
   messageHistoryResponseSchema,
   messageSchema,
+  orderListResponseSchema,
   ticketListResponseSchema,
   ticketSchema,
   type CreateMessageRequest,
@@ -23,6 +24,10 @@ export function listTickets(scope: TicketScope, cursor: string | null, signal?: 
 
 export function listCategories(signal?: AbortSignal) {
   return browserClient('/api/categories', categoryListResponseSchema, { signal });
+}
+
+export function listOrders(signal?: AbortSignal) {
+  return browserClient('/api/orders', orderListResponseSchema, { signal });
 }
 
 export function createTicket(input: CreateTicketRequest) {
