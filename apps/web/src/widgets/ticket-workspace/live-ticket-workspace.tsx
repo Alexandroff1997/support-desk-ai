@@ -2,8 +2,8 @@
 
 import type { MessageHistoryResponse, Ticket, User } from '@support-desk/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef, useState } from 'react';
-import { claimTicket, closeTicket, getTicket, sendTicketMessage } from '../../entities/ticket/api/tickets';
+import { useEffect, useRef, useState } from 'react';
+import { claimTicket, closeTicket, getTicket, listCategories, sendTicketMessage } from '../../entities/ticket/api/tickets';
 import { ticketKeys } from '../../entities/ticket/model/ticket-keys';
 import { useTicketList } from '../../entities/ticket/model/use-ticket-list';
 import { useTicketDraft } from '../../entities/ticket/model/use-ticket-draft';
@@ -43,10 +43,16 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
   const assignedHere = ticket.assigneeId === user.id;
   const readOnlyReason = ticket.status === 'closed' ? 'Заявка закрыта.'
     : operator && !assignedHere ? 'Сообщения может отправлять назначенный оператор.' : undefined;
-  const lastMessage = history.messages.at(-1);
+  const lastMessage = history.latestMessage;
   const draft = useTicketDraft(id, operator && !readOnlyReason && lastMessage?.authorRole === 'customer'
-    ? lastMessage.id
+    ? lastMessage
     : undefined);
+  const categories = useQuery({
+    queryKey: ticketKeys.categories,
+    queryFn: ({ signal }) => listCategories(signal),
+    enabled: Boolean(draft.draft && ticket.categoryId),
+  });
+  const category = categories.data?.items.find(({ id }) => id === ticket.categoryId)?.name;
   const failedMessage = history.outgoingMessages.findLast(({ delivery }) => delivery === 'failed');
   const lastOutgoing = history.outgoingMessages.find(({ clientMessageId }) => clientMessageId === lastAttempt);
   const lastAttemptConfirmed = lastAttempt !== undefined && (
@@ -58,6 +64,14 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
     : 'Есть неотправленное сообщение.'
     : lastOutgoing?.delivery === 'pending' ? 'Отправляем сообщение…'
       : lastAttemptConfirmed ? 'Сообщение отправлено.' : undefined;
+
+  useEffect(() => {
+    if (!lastAttempt || !lastAttemptConfirmed || failedMessage || lastOutgoing?.delivery === 'pending') return;
+    const timeout = window.setTimeout(() => {
+      setLastAttempt((current) => current === lastAttempt ? undefined : current);
+    }, 3000);
+    return () => window.clearTimeout(timeout);
+  }, [lastAttempt, lastAttemptConfirmed, failedMessage, lastOutgoing?.delivery]);
 
   const update = useMutation({
     mutationFn: (action: 'claim' | 'close') => action === 'claim' ? claimTicket(id) : closeTicket(id),
@@ -162,9 +176,11 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
       actions={actions}
       composer={{
         ...draft,
+        draft: draft.draft && { ...draft.draft, category },
         onSend: send,
         readOnlyReason,
         deliveryNotice,
+        deliveryNoticeKey: lastAttempt,
         onShowFailed: failedMessage ? showFailedMessage : undefined,
       }}
       sessionAction={<SignOutButton />}

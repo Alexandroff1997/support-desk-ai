@@ -43,7 +43,10 @@ export function validateDraft(value: unknown, sources: PolicySource[]) {
 
   const { text, citationIds } = parsed.data;
   const byId = new Map(
-    sources.map(({ sourceId, title }) => [sourceId, { sourceId, title }]),
+    sources.map(({ sourceId, title, text }) => [
+      sourceId,
+      { sourceId, title, excerpt: text.trim().slice(0, 480) || undefined },
+    ]),
   );
   const citations = citationIds.map((id) => byId.get(id));
   if (
@@ -60,12 +63,13 @@ export function validateDraft(value: unknown, sources: PolicySource[]) {
   };
 }
 
+const returnQuestion = /возврат|вернуть|refund|return/iu;
 const topics: ReadonlyArray<[string, RegExp]> = [
   [
     'shipping',
     /достав|посыл|привез|отправ|shipping|delivery|parcel|tracking/iu,
   ],
-  ['returns', /возврат|вернуть|refund|return/iu],
+  ['returns', returnQuestion],
   ['payment', /оплат|плат[её]ж|карт[аыуеой]|pay(?:ment)?|charged|card/iu],
   ['warranty', /гарант|сломал|warranty|defect/iu],
   ['order', /заказ|order/iu],
@@ -101,8 +105,13 @@ export class FixtureAssistantModel implements AssistantModel {
     );
   }
 
-  draft({ sources, order }: DraftInput): Promise<unknown> {
-    const source = sources[0];
+  draft({ question, sources, order }: DraftInput): Promise<unknown> {
+    const returnSource = /деньг|средств|возмещ|refund/iu.test(question)
+      ? 'returns-refund'
+      : 'returns-window';
+    const source = (returnQuestion.test(question)
+      ? sources.find(({ sourceId }) => sourceId === returnSource)
+      : undefined) ?? sources[0];
     const orderText =
       order &&
       ('status' in order

@@ -1,0 +1,27 @@
+{$SITE_ADDRESS} {
+	@private path /internal /internal/* /api/internal /api/internal/* /api/docs /api/docs/* /api/docs-json /api/docs-yaml
+
+	@socket path /socket.io
+	route {
+		handle @private {
+			respond 404
+		}
+		handle @socket {
+			rewrite * /socket.io/
+			reverse_proxy api:3001
+		}
+		handle /socket.io/* {
+			reverse_proxy api:3001
+		}
+
+		handle /api/* {
+			reverse_proxy api:3001
+		}
+		handle /health/* {
+			reverse_proxy api:3001
+		}
+		handle {
+			reverse_proxy web:3000
+		}
+	}
+}

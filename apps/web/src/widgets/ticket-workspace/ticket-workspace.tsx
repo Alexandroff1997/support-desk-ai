@@ -52,11 +52,14 @@ export function TicketWorkspace({
         <header className="chat-heading">
           <div className="chat-title">
             <Link href={listLink.href} aria-label="К списку диалогов"><Icon name="arrowLeft" /></Link>
-            <h1 id="ticket-subject">{ticket.subject}</h1>
+            <div className="chat-title-copy">
+              <p className="chat-eyebrow"><Icon name="ticket" />Заявка</p>
+              <h1 id="ticket-subject">{ticket.subject}</h1>
+            </div>
           </div>
-          {ticket.orderNumber !== null && <p className="order-summary">Заказ №{ticket.orderNumber}</p>}
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+          <div className="chat-heading-meta">
             <TicketStatus status={ticket.status} />
+            {ticket.orderNumber !== null && <p className="order-summary">Заказ №{ticket.orderNumber}</p>}
           </div>
         </header>
         <ChatScrollRegion firstId={first && messageKey(first)} lastId={last && messageKey(last)} composer={<MessageComposer {...composer} />}>
@@ -64,12 +67,13 @@ export function TicketWorkspace({
           <ChatTimeline messages={timeline} currentUserId={currentUserId} onRetry={onRetry} />
         </ChatScrollRegion>
         <section className="ticket-details" aria-label="Детали заявки" tabIndex={-1}>
-          <h2>Детали заявки</h2>
-          <TicketStatus status={ticket.status} />
-          <p>{ticket.description}</p>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="ticket-description">
+            <h2>Описание</h2>
+            <p>{ticket.description}</p>
+          </div>
+          <div className="ticket-details-actions">
             {actions}
-            <ViewButton view="chat" className="app-action cursor-pointer bg-selection text-foreground hover:bg-panel">Вернуться в диалог</ViewButton>
+            <ViewButton view="chat" className="app-action cursor-pointer gap-2 border-border bg-surface text-foreground hover:bg-selection"><Icon name="chat" className="size-4" />Вернуться в диалог</ViewButton>
           </div>
         </section>
       </section>

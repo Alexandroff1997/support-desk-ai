@@ -2,25 +2,23 @@
 
 import { useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { Icon } from '../../../shared/ui/icon';
+import { AssistantDraftPanel, type AssistantDraft } from './assistant-draft-panel';
 import './composer.css';
 
-export type MessageComposerDraft = { text: string; source?: string };
-
 export type MessageComposerProps = {
-  draft?: MessageComposerDraft;
+  draft?: AssistantDraft;
   draftNotice?: string;
   onRefreshDraft?: () => void;
   readOnlyReason?: string;
   deliveryNotice?: string;
+  deliveryNoticeKey?: string;
   onShowFailed?: () => void;
   onSend: (text: string) => Promise<'blocked' | 'blocked-volatile' | void>;
 };
 
-export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyReason, deliveryNotice, onShowFailed, onSend }: MessageComposerProps) {
-  const draftContentId = useId();
+export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyReason, deliveryNotice, deliveryNoticeKey, onShowFailed, onSend }: MessageComposerProps) {
   const noticeId = useId();
   const [value, setValue] = useState('');
-  const [expanded, setExpanded] = useState(false);
   const [notice, setNotice] = useState('');
   const input = useRef({ value: '', revision: 0 });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -47,26 +45,14 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
     setNotice('');
   };
 
-  const insertDraft = () => {
-    if (readOnlyReason || !draft?.text || !textareaRef.current) return;
+  const insertDraft = (text: string) => {
+    if (readOnlyReason || !textareaRef.current) return;
     const field = textareaRef.current;
-    const start = field.selectionStart ?? value.length;
-    const end = field.selectionEnd ?? start;
-    const available = 4000 - (value.length - (end - start));
-    if (available <= 0) {
-      setNotice('Нельзя вставить черновик: достигнут лимит 4000 символов.');
-      return;
-    }
-    const inserted = draft.text.slice(0, available);
-    const next = `${value.slice(0, start)}${inserted}${value.slice(end)}`;
-    updateInput(next);
-    setNotice(inserted.length < draft.text.length
-      ? 'Черновик вставлен частично: действует лимит 4000 символов. Исходный текст ответа сохранён.'
-      : 'Черновик вставлен в ответ. Отправьте его отдельным действием.');
+    updateInput(text);
+    setNotice('Черновик вставлен в ответ. Отправьте его отдельным действием.');
     requestAnimationFrame(() => {
       field.focus();
-      const position = start + inserted.length;
-      field.setSelectionRange(position, position);
+      field.setSelectionRange(text.length, text.length);
       resizeTextarea(field);
     });
   };
@@ -110,31 +96,7 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
         </div>
       )}
       {!readOnlyReason && draft?.text && (
-        <section className="ai-draft" aria-label="ИИ-черновик">
-          <div className="ai-draft__heading">
-            <Icon name="rabbit" aria-hidden="true" />
-            <span className="ai-draft__title">ИИ-черновик</span>
-          </div>
-          <button
-            className="ai-draft__toggle"
-            type="button"
-            aria-expanded={expanded}
-            aria-controls={draftContentId}
-            onClick={() => setExpanded((open) => !open)}
-          >
-            <Icon name="rabbit" aria-hidden="true" />
-            <span className="ai-draft__title">ИИ-черновик</span>
-            <Icon className="ai-draft__chevron" name="chevron" aria-hidden="true" />
-          </button>
-          <div id={draftContentId} className={`ai-draft__content${expanded ? ' is-expanded' : ''}`}>
-            {draft.source && <span className="ai-draft__source">Источник: {draft.source}</span>}
-            <p className="ai-draft__text">{draft.text}</p>
-            <button className="ai-draft__insert" type="button" onClick={insertDraft}>
-              <span className="ai-draft__arrow"><Icon name="arrowRight" aria-hidden="true" /></span>
-              <span>Вставить в ответ</span>
-            </button>
-          </div>
-        </section>
+        <AssistantDraftPanel draft={draft} hasAnswer={value.length > 0} onInsert={insertDraft} />
       )}
 
       <div className="composer-capsule">
@@ -163,7 +125,7 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
       <p id={noticeId} className="composer-note" role="status" aria-live="polite">
         {readOnlyReason && <span className={value ? 'block' : 'sr-only'}>{readOnlyReason}</span>}
         {notice && <span className="block">{notice}</span>}
-        {deliveryNotice && <span className="block">{deliveryNotice}</span>}
+        {deliveryNotice && <span key={deliveryNoticeKey} className={deliveryNotice === 'Сообщение отправлено.' ? 'block composer-note-success' : 'block'}>{deliveryNotice}</span>}
       </p>
       {onShowFailed && (
         <button className="app-action mx-2 self-start bg-selection" type="button" onClick={onShowFailed}>

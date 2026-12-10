@@ -1,4 +1,5 @@
 import { setTheme } from '../helpers/set-theme';
+import { demoDraft, demoMessages } from '../fixtures/ticket-data';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 
@@ -63,16 +64,18 @@ test('ticket details preserve the reply, selecting a different conversation rese
   await page.goto(operatorChat);
   const field = page.getByRole('textbox', { name: 'Сообщение' });
   await field.fill('Начало. Конец.');
-  await field.evaluate((input: HTMLTextAreaElement) => input.setSelectionRange(8, 8));
   await page.getByRole('button', { name: 'Вставить в ответ' }).click();
+  await expect(field).toHaveValue('Начало. Конец.');
+  await page.getByRole('button', { name: 'Заменить ответ' }).click();
   await expect(field).toBeFocused();
-  await expect(field).toHaveValue(`Начало. ${suggestion}Конец.`);
+  await expect(field).toHaveValue(suggestion);
   const switcher = page.getByRole('group', { name: 'Представление диалога' });
   await switcher.getByRole('button', { name: 'Заявка' }).click();
-  await expect(page.getByRole('heading', { name: 'Детали заявки' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Детали заявки' }).getByText('В работе')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Описание', exact: true })).toBeVisible();
+  await expect(page.getByText('В работе', { exact: true })).toHaveCount(1);
+  await expect(page.locator('.chat-heading').getByText('В работе', { exact: true })).toBeVisible();
   await switcher.getByRole('button', { name: 'Диалог' }).click();
-  await expect(field).toHaveValue(`Начало. ${suggestion}Конец.`);
+  await expect(field).toHaveValue(suggestion);
   await page.getByRole('link', { name: emptyTicketSubject }).click();
   await expect(page.getByRole('heading', { name: 'Сообщений пока нет' })).toBeVisible();
   await expect(field).toHaveValue('');
@@ -90,7 +93,8 @@ test('mobile menu, conversation list and assistant work from a direct link', asy
   await expect(menu).toBeFocused();
   await menu.click();
   await page.getByRole('button', { name: 'Заявка', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Детали заявки' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Описание', exact: true })).toBeVisible();
+  await expect(page.getByText('В работе', { exact: true })).toHaveCount(1);
   await expect(page.getByRole('dialog', { name: 'Меню' })).toBeHidden();
   await page.getByRole('button', { name: 'Вернуться в диалог' }).click();
   const history = page.getByRole('region', { name: 'История переписки' });
@@ -100,9 +104,11 @@ test('mobile menu, conversation list and assistant work from a direct link', asy
   const toggle = page.getByRole('button', { name: 'ИИ-черновик' });
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  await page.getByRole('button', { name: 'Вставить в ответ' }).click();
+  const draft = page.getByRole('dialog', { name: 'ИИ-черновик' });
+  await draft.getByRole('button', { name: 'Вставить в ответ' }).click();
   await expect(page.getByRole('textbox', { name: 'Сообщение' })).toHaveValue(suggestion);
-  await toggle.click();
+  await expect(page.getByRole('textbox', { name: 'Сообщение' })).toBeFocused();
+  await expect(draft).toBeHidden();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('link', { name: 'К списку диалогов' }).click();
   await expect(page.getByRole('heading', { name: 'Назначенные мне' })).toBeVisible();
@@ -110,6 +116,19 @@ test('mobile menu, conversation list and assistant work from a direct link', asy
   await expect(page.getByRole('heading', { name: 'Очередь' })).toBeVisible();
   await page.getByRole('link', { name: 'Как оформить возврат?' }).click();
   await expect(page.getByRole('heading', { name: 'Сообщений пока нет' })).toBeVisible();
+});
+
+test('an older assistant draft cannot replace a reply to the latest message', async ({ page }) => {
+  await page.route(`**/api${operatorChat}/draft`, (route) => route.fulfill({
+    json: { draft: { ...demoDraft, sourceMessageId: demoMessages[0].id, triggerSeq: demoMessages[0].seq } },
+  }));
+  await loginAsAgent(page);
+  await page.goto(operatorChat);
+  const field = page.getByRole('textbox', { name: 'Сообщение' });
+  await field.fill('Ответ на последнее сообщение');
+  await expect(page.getByText('Черновик устарел')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Вставить в ответ' })).toBeDisabled();
+  await expect(field).toHaveValue('Ответ на последнее сообщение');
 });
 
 test('short touch viewport keeps the multiline reply available across resize and theme changes', async ({ page }) => {
@@ -156,6 +175,10 @@ test('a reply is sent through the HTTP API', async ({ page }) => {
   await expect(page.getByRole('article').last()).toContainText('Ответ из браузерного теста');
   await expect(field).toHaveValue('');
   await expect(page.getByRole('status').filter({ hasText: 'Сообщение отправлено.' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Сообщение отправлено.' })).toBeHidden({ timeout: 6000 });
+  await field.fill('Ещё одно сообщение');
+  await send.click();
+  await expect(page.getByRole('status').filter({ hasText: 'Сообщение отправлено.' })).toBeVisible();
 });
 
 test('a reply remains editable after an unavailable send', async ({ page }) => {
@@ -200,11 +223,15 @@ test('expanded draft and the last reply remain reachable with the phone keyboard
   await loginAsAgent(page);
   await page.goto(operatorChat);
   await page.getByRole('button', { name: 'ИИ-черновик' }).click();
+  const draft = page.getByRole('dialog', { name: 'ИИ-черновик' });
+  await expect(draft).toBeInViewport({ ratio: 1 });
+  await expect(draft.getByRole('button', { name: 'Вставить в ответ' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(draft).toBeHidden();
   const field = page.getByRole('textbox', { name: 'Сообщение' });
   await field.fill('Строка ответа\n'.repeat(10));
   await expect(field).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole('button', { name: 'Отправить сообщение' })).toBeInViewport({ ratio: 1 });
-  await page.getByRole('button', { name: 'ИИ-черновик' }).click();
   await page.setViewportSize({ width: 390, height: 784 });
   await page.getByRole('article').last().scrollIntoViewIfNeeded();
   await expect(page.getByRole('article').last()).toBeInViewport({ ratio: 1 });

@@ -329,12 +329,14 @@ void test(
     );
     const draftReceived = socketEvent(agentSocket, socketEvents.draftUpdated);
     await produce(kafkaTopics.draftReady, fresh);
-    assert.deepEqual(await draftReceived, {
+    const expectedDraft = {
       ...fresh.payload,
       ticketId: ticket.id,
-    });
+      triggerSeq: second.seq,
+    };
+    assert.deepEqual(await draftReceived, expectedDraft);
     await get(path + '/draft', agent).expect(200, {
-      draft: { ...fresh.payload, ticketId: ticket.id },
+      draft: expectedDraft,
     });
     await get(path + '/draft', customer).expect(403);
     await produce(kafkaTopics.draftReady, fresh);
@@ -356,7 +358,7 @@ void test(
       );
     });
     await get(path + '/draft', agent).expect(200, {
-      draft: { ...fresh.payload, ticketId: ticket.id },
+      draft: expectedDraft,
     });
     assert.equal(agentDrafts, 1);
     assert.equal(customerDrafts, 0);

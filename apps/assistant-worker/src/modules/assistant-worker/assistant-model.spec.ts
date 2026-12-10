@@ -31,7 +31,7 @@ describe('assistant drafting', () => {
       { sourceId: 'delivery', title: 'Delivery', text: 'A rule' },
     ];
     expect(validateDraft(draft, sources).citations).toEqual([
-      { sourceId: 'delivery', title: 'Delivery' },
+      { sourceId: 'delivery', title: 'Delivery', excerpt: 'A rule' },
     ]);
     expect(() =>
       validateDraft({ ...draft, citationIds: ['invented'] }, sources),
@@ -42,5 +42,23 @@ describe('assistant drafting', () => {
         sources,
       ),
     ).toThrow('Invalid draft citations');
+  });
+
+  it('uses the return policy when a return question mentions an order', async () => {
+    const model = new FixtureAssistantModel();
+    await expect(model.draft({
+      question: 'Как оформить возврат заказа №1042?',
+      ticket: { subject: 'Возврат', description: '' },
+      history: [],
+      sources: [
+        { sourceId: 'orders-status', title: 'Статус заказа', text: 'Проверьте статус заказа.' },
+        { sourceId: 'returns-refund', title: 'Возврат средств', text: 'Средства поступят после приёмки.' },
+        { sourceId: 'returns-window', title: 'Возврат товара', text: 'Возврат возможен в течение 14 дней.' },
+      ],
+      order: null,
+    })).resolves.toEqual({
+      text: 'Возврат возможен в течение 14 дней.',
+      citationIds: ['returns-window'],
+    });
   });
 });

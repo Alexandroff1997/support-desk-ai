@@ -207,6 +207,7 @@ export type MessageHistoryResponse = z.infer<
 export const draftCitationSchema = z.strictObject({
   sourceId: z.string().min(1).max(80),
   title: z.string().min(1).max(160),
+  excerpt: z.string().trim().min(1).max(480).optional(),
 });
 export type DraftCitation = z.infer<typeof draftCitationSchema>;
 
@@ -237,6 +238,8 @@ export const draftSchema = z
     text: messageTextSchema,
     createdAt: utcDateTimeSchema,
     citations: z.array(draftCitationSchema).max(3).optional(),
+    triggerSeq: positiveIntSchema.optional(),
+    needsHuman: z.boolean().optional(),
   })
   .strict();
 export type Draft = z.infer<typeof draftSchema>;

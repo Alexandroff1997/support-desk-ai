@@ -122,6 +122,7 @@ export class DraftRunnerService
           id: randomUUID(),
           sourceMessageId: job.sourceMessageId,
           createdAt: new Date().toISOString(),
+          needsHuman: sources.length === 0 || (order !== null && 'code' in order),
           ...generated,
         },
         {
