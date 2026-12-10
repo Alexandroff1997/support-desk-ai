@@ -191,6 +191,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
 
   return {
     messages: history.messages,
+    latestMessage: history.pendingMessages.at(-1) ?? history.messages.at(-1),
     outgoingMessages: history.outgoingMessages,
     hasOlder: history.previousSeq !== null,
     olderStatus,

@@ -177,6 +177,19 @@ jobs:
           set +a
           PLAYWRIGHT_KAFKA_BROKERS="$KAFKA_BROKERS" pnpm --filter @support-desk/web run test:chat
 
+      - name: Reset browser auth state before release smoke
+        run: |
+          pnpm infra:compose exec -T postgres sh -ec \
+            'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "TRUNCATE support.sessions, support.auth_login_limits"'
+
+      - name: Verify standalone web release with the fixture assistant
+        run: |
+          set -a
+          . ./.env
+          set +a
+          AI_MODE=fixture pnpm --filter @support-desk/worker run ai:index
+          PLAYWRIGHT_KAFKA_BROKERS="$KAFKA_BROKERS" pnpm --filter @support-desk/web run test:release
+
       - name: Show PostgreSQL logs on failure
         if: failure() && steps.bootstrap.outcome != 'skipped'
         run: pnpm infra:compose logs postgres redis kafka

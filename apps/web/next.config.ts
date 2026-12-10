@@ -1,7 +1,12 @@
 import type { NextConfig } from 'next';
+import { resolve } from 'node:path';
+
+const monorepoRoot = resolve(__dirname, '../..');
 
 const config: NextConfig = {
   agentRules: false,
+  output: 'standalone',
+  outputFileTracingRoot: monorepoRoot,
   async rewrites() {
     const api = new URL(process.env.WEB_API_ORIGIN ?? 'http://127.0.0.1:3001');
     if (!['http:', 'https:'].includes(api.protocol) || api.href !== `${api.origin}/`) {

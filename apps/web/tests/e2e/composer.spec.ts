@@ -24,7 +24,7 @@ async function closeConversation(page: Page, width: number) {
     await page.getByRole('group', { name: 'Представление диалога' }).getByRole('button', { name: 'Заявка' }).click();
   }
   await page.getByRole('button', { name: 'Закрыть заявку', exact: true }).click();
-  await expect(page.getByRole('region', { name: 'Детали заявки' }).getByText('Закрыта', { exact: true })).toBeVisible();
+  await expect(page.locator('.chat-heading').getByText('Закрыта', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Вернуться в диалог' }).click();
 }
 

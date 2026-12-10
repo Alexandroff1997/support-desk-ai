@@ -21,9 +21,9 @@ export default defineConfig({
       reuseExistingServer: false,
     },
     {
-      command: 'pnpm run start --hostname 127.0.0.1 --port 3100',
+      command: 'node scripts/start-standalone.mjs',
       url: webOrigin,
-      env: { WEB_API_ORIGIN: apiOrigin },
+      env: { WEB_API_ORIGIN: apiOrigin, HOSTNAME: '127.0.0.1', PORT: '3100' },
       reuseExistingServer: false,
     },
   ],

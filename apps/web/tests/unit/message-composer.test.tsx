@@ -3,31 +3,54 @@ import userEvent from '@testing-library/user-event';
 import { expect, it, vi } from 'vitest';
 import { MessageComposer } from '../../src/features/chat/ui/message-composer';
 
-it('shows a collapsed, accessible AI draft and expands its suggestion', async () => {
+it('shows a draft source with its excerpt and the manual review flag', async () => {
   const user = userEvent.setup();
-  render(<MessageComposer onSend={vi.fn()} draft={{ text: 'Ожидаем доставку 10 декабря.', source: 'данные заказа' }} />);
+  render(<MessageComposer onSend={vi.fn()} draft={{
+    text: 'Ожидаем доставку 10 декабря.',
+    category: 'Orders',
+    needsHuman: true,
+    citations: [{ sourceId: 'delivery', title: 'Данные заказа', excerpt: 'Доставка запланирована на 10 декабря.' }],
+  }} />);
 
-  const toggle = screen.getByRole('button', { name: /ИИ-черновик/ });
-  expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  expect(screen.getByText('Ожидаем доставку 10 декабря.')).toBeInTheDocument();
-
-  await user.click(toggle);
-  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByText('Категория заявки: Orders')).toBeVisible();
+  expect(screen.getByText('Нужна проверка оператора')).toBeVisible();
+  await user.click(screen.getByText('Источники'));
+  expect(screen.getByText('Данные заказа')).toBeVisible();
+  expect(screen.getByText('Доставка запланирована на 10 декабря.')).toBeVisible();
   expect(screen.getByText('Ожидаем доставку 10 декабря.')).toBeVisible();
 });
 
-it('inserts the suggestion at the selection without losing the rest of the reply', async () => {
+it('asks before replacing a reply and restores focus without sending', async () => {
   const user = userEvent.setup();
-  render(<MessageComposer onSend={vi.fn()} draft={{ text: '10 декабря.' }} />);
-  const field = screen.getByRole('textbox', { name: 'Сообщение' }) as HTMLTextAreaElement;
-  await user.type(field, 'Доставка будет . Ждём вас!');
-  field.setSelectionRange(15, 16);
-  await user.click(screen.getByRole('button', { name: 'ИИ-черновик' }));
-  await user.click(screen.getByRole('button', { name: /Вставить в ответ/ }));
+  const send = vi.fn();
+  render(<MessageComposer onSend={send} draft={{ text: 'Доставка будет 10 декабря.' }} />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' });
+  await user.type(field, 'Мой ручной ответ');
+  await user.click(screen.getByRole('button', { name: 'Вставить в ответ' }));
+  await user.click(screen.getByRole('button', { name: 'Отмена' }));
+  expect(field).toHaveValue('Мой ручной ответ');
 
-  expect(field).toHaveValue('Доставка будет 10 декабря. Ждём вас!');
+  await user.click(screen.getByRole('button', { name: 'Вставить в ответ' }));
+  await user.click(screen.getByRole('button', { name: 'Заменить ответ' }));
+  expect(field).toHaveValue('Доставка будет 10 декабря.');
   await waitFor(() => expect(field).toHaveFocus());
+  expect(send).not.toHaveBeenCalled();
   expect(screen.getByRole('status')).toHaveTextContent('Отправьте его отдельным действием');
+});
+
+it('blocks insertion as soon as a newer customer message makes the draft stale', async () => {
+  const user = userEvent.setup();
+  const send = vi.fn();
+  const { rerender } = render(<MessageComposer onSend={send} draft={{ text: 'Предыдущий черновик' }} />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' });
+  await user.type(field, 'Мой ответ');
+  await user.click(screen.getByRole('button', { name: 'Вставить в ответ' }));
+  await expect(screen.getByRole('button', { name: 'Заменить ответ' })).toBeVisible();
+  rerender(<MessageComposer onSend={send} draft={{ text: 'Предыдущий черновик', stale: true }} />);
+  expect(screen.getByText('Черновик устарел')).toBeVisible();
+  expect(screen.queryByRole('button', { name: 'Заменить ответ' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Вставить в ответ' })).toBeDisabled();
+  expect(field).toHaveValue('Мой ответ');
 });
 
 it('does not submit Enter during IME composition', () => {

@@ -12,7 +12,8 @@
     "test:browser": "playwright test",
     "test:session": "playwright test --config playwright.session.config.ts tests/session/session.spec.ts",
     "test:tickets": "playwright test --config playwright.session.config.ts tests/session/tickets.spec.ts",
-    "test:chat": "playwright test --config playwright.session.config.ts tests/session/chat-history.spec.ts tests/session/chat-delivery.spec.ts"
+    "test:chat": "playwright test --config playwright.session.config.ts tests/session/chat-history.spec.ts tests/session/chat-delivery.spec.ts",
+    "test:release": "PLAYWRIGHT_RELEASE=1 playwright test --config playwright.session.config.ts tests/session/release.spec.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^7.0.12",
@@ -27,6 +28,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.3.0",
     "@testing-library/dom": "^10.4.1",

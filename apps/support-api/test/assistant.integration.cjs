@@ -445,6 +445,9 @@ void test(
     const draft = await awaitDraft(owned, trigger);
     assert.match(draft.text, /Заказ №1042 отправлен/u);
     assert.ok(draft.citations.length > 0);
+    assert.equal(draft.triggerSeq, trigger.seq);
+    assert.equal(draft.needsHuman, false);
+    assert.ok(draft.citations.every(({ excerpt }) => excerpt?.length));
     assert.equal((await job(trigger.id)).attempts, 2);
     assert.equal(toolCalls.get(trigger.id), 1);
     assert.deepEqual((await job(trigger.id)).result.order, {
@@ -540,6 +543,7 @@ void test(
     );
     const unsourced = await awaitDraft(foreign, unrelated);
     assert.deepEqual(unsourced.citations, []);
+    assert.equal(unsourced.needsHuman, true);
     assert.match(unsourced.text, /Уточните/u);
     await stopWorker(retryWorker);
 

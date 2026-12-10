@@ -1,0 +1,246 @@
+name: support-desk
+
+services:
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      SUPPORT_RUNTIME_PASSWORD: ${SUPPORT_RUNTIME_PASSWORD:?Set SUPPORT_RUNTIME_PASSWORD}
+      SUPPORT_MIGRATOR_PASSWORD: ${SUPPORT_MIGRATOR_PASSWORD:?Set SUPPORT_MIGRATOR_PASSWORD}
+      AI_RUNTIME_PASSWORD: ${AI_RUNTIME_PASSWORD:?Set AI_RUNTIME_PASSWORD}
+      AI_MIGRATOR_PASSWORD: ${AI_MIGRATOR_PASSWORD:?Set AI_MIGRATOR_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -h 127.0.0.1 -p 5432 -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  postgres-bootstrap:
+    image: pgvector/pgvector:0.8.7-pg17-bookworm
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:?Set POSTGRES_DB}
+      PGUSER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      SUPPORT_RUNTIME_PASSWORD: ${SUPPORT_RUNTIME_PASSWORD:?Set SUPPORT_RUNTIME_PASSWORD}
+      SUPPORT_MIGRATOR_PASSWORD: ${SUPPORT_MIGRATOR_PASSWORD:?Set SUPPORT_MIGRATOR_PASSWORD}
+      AI_RUNTIME_PASSWORD: ${AI_RUNTIME_PASSWORD:?Set AI_RUNTIME_PASSWORD}
+      AI_MIGRATOR_PASSWORD: ${AI_MIGRATOR_PASSWORD:?Set AI_MIGRATOR_PASSWORD}
+    volumes:
+      - ./postgres/bootstrap.sql:/bootstrap.sql:ro
+    entrypoint: [/bin/sh, -ec]
+    command: ['exec psql -X -v ON_ERROR_STOP=1 -U "$$PGUSER" -d "$$PGDATABASE" -f /bootstrap.sql']
+    restart: 'no'
+
+  redis:
+    image: redis:7.4.12-alpine3.22
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:4.2.2
+    environment:
+      CLUSTER_ID: '4L6g3nShT-eMCtK--X86sw'
+      KAFKA_NODE_ID: '1'
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_LISTENERS: INTERNAL://:29092,CONTROLLER://:29093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_DEFAULT_REPLICATION_FACTOR: '1'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_SHARE_COORDINATOR_STATE_TOPIC_MIN_ISR: '1'
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: [CMD, /opt/kafka/bin/kafka-topics.sh, --bootstrap-server, kafka:29092, --list]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 30s
+    restart: unless-stopped
+
+  kafka-init:
+    image: apache/kafka:4.2.2
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ./kafka/init-topics.sh:/init-topics.sh:ro
+    entrypoint: [/bin/sh, /init-topics.sh]
+    restart: 'no'
+
+  api:
+    image: ${API_IMAGE:-support-desk-api:local}
+    build:
+      context: ..
+      dockerfile: apps/support-api/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      API_DATABASE_URL: ${API_DATABASE_URL:?Set API_DATABASE_URL}
+      API_ALLOWED_ORIGINS: ${SITE_ORIGIN:?Set SITE_ORIGIN, e.g. https://support.example.com}
+      API_COOKIE_SECURE: '${API_COOKIE_SECURE:-true}'
+      REDIS_URL: redis://redis:6379
+      KAFKA_BROKERS: kafka:29092
+      ASSISTANT_API_TOKEN: ${ASSISTANT_API_TOKEN:?Set ASSISTANT_API_TOKEN}
+    depends_on:
+      postgres-bootstrap:
+        condition: service_completed_successfully
+      api-migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3001/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  api-migrate:
+    image: ${API_IMAGE:-support-desk-api:local}
+    build:
+      context: ..
+      dockerfile: apps/support-api/Dockerfile
+    environment:
+      NODE_ENV: production
+      API_MIGRATION_DATABASE_URL: ${API_MIGRATION_DATABASE_URL:?Set API_MIGRATION_DATABASE_URL}
+    depends_on:
+      postgres-bootstrap:
+        condition: service_completed_successfully
+    command: [node, ./node_modules/typeorm/cli.js, migration:run, -d, dist/platform/db/migration.data-source.js]
+    restart: 'no'
+
+  worker:
+    image: ${WORKER_IMAGE:-support-desk-worker:local}
+    build:
+      context: ..
+      dockerfile: apps/assistant-worker/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3002
+      WORKER_DATABASE_URL: ${WORKER_DATABASE_URL:?Set WORKER_DATABASE_URL}
+      ASSISTANT_API_URL: http://api:3001
+      ASSISTANT_API_TOKEN: ${ASSISTANT_API_TOKEN:?Set ASSISTANT_API_TOKEN}
+      AI_MODE: ${AI_MODE:-fixture}
+      AI_OPENAI_MODEL: ${AI_OPENAI_MODEL:-gpt-4.1-mini}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      KAFKA_BROKERS: kafka:29092
+    depends_on:
+      worker-migrate:
+        condition: service_completed_successfully
+      worker-index:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3002/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  worker-migrate:
+    image: ${WORKER_IMAGE:-support-desk-worker:local}
+    build:
+      context: ..
+      dockerfile: apps/assistant-worker/Dockerfile
+    environment:
+      NODE_ENV: production
+      WORKER_MIGRATION_DATABASE_URL: ${WORKER_MIGRATION_DATABASE_URL:?Set WORKER_MIGRATION_DATABASE_URL}
+    depends_on:
+      postgres-bootstrap:
+        condition: service_completed_successfully
+    command: [node, ./node_modules/typeorm/cli.js, migration:run, -d, dist/platform/db/migration.data-source.js]
+    restart: 'no'
+
+  worker-index:
+    image: ${WORKER_IMAGE:-support-desk-worker:local}
+    build:
+      context: ..
+      dockerfile: apps/assistant-worker/Dockerfile
+    environment:
+      NODE_ENV: production
+      WORKER_DATABASE_URL: ${WORKER_DATABASE_URL:?Set WORKER_DATABASE_URL}
+      AI_MODE: ${AI_MODE:-fixture}
+      AI_OPENAI_MODEL: ${AI_OPENAI_MODEL:-gpt-4.1-mini}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+    depends_on:
+      worker-migrate:
+        condition: service_completed_successfully
+    command: [node, dist/index-knowledge.js]
+    restart: 'no'
+
+  web:
+    image: ${WEB_IMAGE:-support-desk-web:local}
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      HOSTNAME: 0.0.0.0
+      WEB_API_ORIGIN: http://api:3001
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  caddy:
+    image: caddy:2.10.2-alpine
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?Set SITE_ADDRESS to the public hostname}
+    ports:
+      - '${CADDY_HTTP_PUBLISH:-80:80}'
+      - '${CADDY_HTTPS_PUBLISH:-443:443}'
+      - '${CADDY_HTTPS_UDP_PUBLISH:-443:443/udp}'
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  kafka-data:
+  caddy-data:
+  caddy-config:

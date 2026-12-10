@@ -31,6 +31,20 @@ interface TicketDraftRow {
   text: string;
   createdAt: Date | string;
   citations: DraftCitation[] | null;
+  needsHuman: boolean | null;
+}
+
+function toDraft(row: TicketDraftRow, triggerSeq: number): Draft {
+  return {
+    id: row.id,
+    ticketId: row.ticketId,
+    sourceMessageId: row.sourceMessageId,
+    text: row.text,
+    createdAt: new Date(row.createdAt).toISOString(),
+    triggerSeq,
+    ...(row.citations ? { citations: row.citations } : {}),
+    ...(row.needsHuman !== null ? { needsHuman: row.needsHuman } : {}),
+  };
 }
 
 const relayLockKey = '754901123';
@@ -111,10 +125,11 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
       [ticketId],
     );
     if (!tickets[0]) throw new NotFoundException();
-    const rows = await db.query<TicketDraftRow[]>(
+    const rows = await db.query<Array<TicketDraftRow & { triggerSeq: number }>>(
       `SELECT d.id, d.ticket_id AS "ticketId",
               d.source_message_id AS "sourceMessageId", d.text,
-              d.created_at AS "createdAt", d.citations
+              d.created_at AS "createdAt", d.citations,
+              d.needs_human AS "needsHuman", m.seq AS "triggerSeq"
          FROM support.tickets t
          JOIN support.ticket_drafts d ON d.ticket_id = t.id
          JOIN support.messages m ON m.id = d.source_message_id
@@ -125,16 +140,7 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
     );
     const row = rows[0];
     return {
-      draft: row
-        ? {
-            id: row.id,
-            ticketId,
-            sourceMessageId: row.sourceMessageId,
-            text: row.text,
-            createdAt: new Date(row.createdAt).toISOString(),
-            ...(row.citations ? { citations: row.citations } : {}),
-          }
-        : null,
+      draft: row ? toDraft(row, row.triggerSeq) : null,
     };
   }
 
@@ -353,20 +359,21 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
 
       const rows = await manager.query<TicketDraftRow[]>(
         `INSERT INTO support.ticket_drafts AS existing
-           (ticket_id, id, source_message_id, text, occurred_at, created_at, citations)
-         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb)
+           (ticket_id, id, source_message_id, text, occurred_at, created_at, citations, needs_human)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)
          ON CONFLICT (ticket_id) DO UPDATE SET
            id = EXCLUDED.id,
            source_message_id = EXCLUDED.source_message_id,
            text = EXCLUDED.text,
            occurred_at = EXCLUDED.occurred_at,
            created_at = EXCLUDED.created_at,
-           citations = EXCLUDED.citations
+           citations = EXCLUDED.citations,
+           needs_human = EXCLUDED.needs_human
          WHERE existing.source_message_id <> EXCLUDED.source_message_id
             OR EXCLUDED.occurred_at > existing.occurred_at
          RETURNING id, ticket_id AS "ticketId",
                    source_message_id AS "sourceMessageId", text,
-                   created_at AS "createdAt", citations`,
+                   created_at AS "createdAt", citations, needs_human AS "needsHuman"`,
         [
           event.ticketId,
           event.payload.id,
@@ -375,18 +382,11 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
           event.occurredAt,
           event.payload.createdAt,
           event.payload.citations ? JSON.stringify(event.payload.citations) : null,
+          event.payload.needsHuman ?? null,
         ],
       );
       const row = rows[0];
-      if (!row) return null;
-      return {
-        id: row.id,
-        ticketId: row.ticketId,
-        sourceMessageId: row.sourceMessageId,
-        text: row.text,
-        createdAt: new Date(row.createdAt).toISOString(),
-        ...(row.citations ? { citations: row.citations } : {}),
-      };
+      return row ? toDraft(row, source.seq) : null;
     });
   }
 

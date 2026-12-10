@@ -1,42 +1,60 @@
 'use client';
 
-import { draftResponseSchema, socketDraftUpdatedSchema, socketEvents } from '@support-desk/contracts';
-import { useQuery } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { draftResponseSchema, socketDraftUpdatedSchema, socketEvents, type Message } from '@support-desk/contracts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useMemo } from 'react';
 import { browserClient } from '../../../shared/api/browser-client';
 import { useSessionSocket } from '../../session/model/socket-provider';
 import { ticketPath } from '../api/tickets';
 
-export function useTicketDraft(ticketId: string, sourceId: string | undefined) {
+export function useTicketDraft(ticketId: string, trigger: Pick<Message, 'id' | 'seq'> | undefined) {
   const socket = useSessionSocket();
+  const queryClient = useQueryClient();
+  const sourceId = trigger?.id;
+  const queryKey = useMemo(() => ['tickets', 'draft', ticketId, sourceId] as const, [sourceId, ticketId]);
   const query = useQuery({
-    queryKey: ['tickets', 'draft', ticketId, sourceId],
+    queryKey,
     enabled: sourceId !== undefined,
     queryFn: ({ signal }) => browserClient(`${ticketPath(ticketId)}/draft`, draftResponseSchema, { signal }),
-    refetchInterval: ({ state }) => (
-      state.status === 'error' || state.data?.draft?.sourceMessageId === sourceId ? false : 4_000
-    ),
+    placeholderData: (previous, previousQuery) => previousQuery?.queryKey[2] === ticketId ? previous : undefined,
+    refetchInterval: ({ state }) => {
+      const draft = state.data?.draft;
+      const current = draft && draft.sourceMessageId === sourceId && draft.ticketId === ticketId
+        && (draft.triggerSeq === undefined || draft.triggerSeq === trigger?.seq);
+      return state.status === 'error' || current ? false : 4_000;
+    },
   });
 
   const { refetch } = query;
   useEffect(() => {
     if (!sourceId) return;
 
+    async function refresh() {
+      await queryClient.cancelQueries({ queryKey, exact: true });
+      await queryClient.invalidateQueries({ queryKey, exact: true });
+    }
+
     function onDraft(input: unknown) {
       const parsed = socketDraftUpdatedSchema.safeParse(input);
       if (parsed.success && parsed.data.ticketId === ticketId && parsed.data.sourceMessageId === sourceId) {
-        void refetch();
+        void refresh();
       }
     }
 
     socket.on(socketEvents.draftUpdated, onDraft);
-    return () => { socket.off(socketEvents.draftUpdated, onDraft); };
-  }, [refetch, socket, sourceId, ticketId]);
+    socket.on('connect', refresh);
+    return () => {
+      socket.off(socketEvents.draftUpdated, onDraft);
+      socket.off('connect', refresh);
+    };
+  }, [queryClient, queryKey, socket, sourceId, ticketId]);
 
   if (!sourceId) return {};
   const draft = query.data?.draft;
-  if (draft?.sourceMessageId === sourceId && draft.ticketId === ticketId) {
-    return { draft: { text: draft.text, source: draft.citations?.map(({ title }) => title).join(', ') } };
+  if (draft?.ticketId === ticketId && !query.isError) {
+    const stale = draft.sourceMessageId !== sourceId
+      || (draft.triggerSeq !== undefined && draft.triggerSeq !== trigger?.seq);
+    return { draft: { ...draft, stale } };
   }
 
   return {

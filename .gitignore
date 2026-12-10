@@ -10,4 +10,5 @@ playwright-report/
 .env*
 !.env.example
 .local_data
-docs/
+/docs/*
+!/docs/screenshots/
