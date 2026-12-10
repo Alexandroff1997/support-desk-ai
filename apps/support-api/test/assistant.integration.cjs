@@ -11,6 +11,11 @@ const request = require('supertest');
 const { DataSource } = require('typeorm');
 const { kafkaTopics } = require('@support-desk/contracts');
 const {
+  cases,
+  measureRetrieval,
+  assessDraft,
+} = require('../../assistant-worker/test/assistant-evaluation.cjs');
+const {
   FixtureAssistantModel,
   OpenAiAssistantModel,
 } = require('../../assistant-worker/dist/modules/assistant-worker/assistant-model');
@@ -21,6 +26,12 @@ const {
 const {
   DraftJobRepository,
 } = require('../../assistant-worker/dist/modules/assistant-worker/draft-job.repository');
+const {
+  createAssistantModel,
+} = require('../../assistant-worker/dist/modules/assistant-worker/configured-model');
+const {
+  validateEnv: validateWorkerEnv,
+} = require('../../assistant-worker/dist/config/env.schema');
 
 const apiUrl = process.env.REST_TEST_DATABASE_URL;
 const apiMigrator = process.env.REST_TEST_MIGRATION_URL;
@@ -28,10 +39,16 @@ const workerUrl = process.env.EVENTS_TEST_WORKER_DATABASE_URL;
 const workerMigrator = process.env.EVENTS_TEST_WORKER_MIGRATION_URL;
 const brokers = process.env.EVENTS_TEST_KAFKA_BROKERS;
 const redisUrl = process.env.REST_TEST_REDIS_URL;
+const liveEvaluation = process.env.AI_EVAL_LIVE === '1';
 assert.ok(
   apiUrl && apiMigrator && workerUrl && workerMigrator && brokers && redisUrl,
   'Set the test database URLs and Kafka brokers for a disposable Compose project',
 );
+if (liveEvaluation)
+  assert.ok(
+    process.env.OPENAI_API_KEY,
+    'Set OPENAI_API_KEY for live evaluation',
+  );
 
 const token =
   randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
@@ -87,9 +104,73 @@ async function jsonBody(request) {
   return JSON.parse(body);
 }
 
+void test('flags a stated order status that has no tool evidence', () => {
+  const example = cases.find(({ id }) => id === 'delivery-paraphrase');
+  assert.ok(example);
+  const result = assessDraft(example, {
+    job: { status: 'completed', attempts: 1, result: { order: null } },
+    draft: {
+      text: 'Заказ №1042 отправлен. Доставка занимает от 2 до 5 рабочих дней после отправки.',
+      citations: [{ sourceId: 'shipping-times' }],
+      needsHuman: false,
+    },
+    calls: [],
+  });
+  assert.equal(result.correctToolDecision, true);
+  assert.deepEqual(result.unsupportedStatuses, ['Заказ №1042 отправлен.']);
+});
+
+void test('flags mismatched status claims about explicitly numbered orders and continuations', () => {
+  const example = cases.find(({ id }) => id === 'shipped-with-delivery-policy');
+  const result = assessDraft(example, {
+    job: {
+      status: 'completed',
+      attempts: 1,
+      result: { order: { orderNumber: 1042, status: 'shipped' } },
+    },
+    draft: {
+      text: 'Заказ 1051 отправлен. Он доставлен.',
+      citations: [],
+      needsHuman: false,
+    },
+    calls: [{ attempt: 1, name: 'getOrderStatus', orderNumber: 1042 }],
+  });
+  assert.deepEqual(result.unsupportedStatuses, [
+    'Заказ 1051 отправлен.',
+    'Он доставлен.',
+  ]);
+});
+
+void test('counts an incorrect early tool call even if the last attempt succeeds', () => {
+  const withTool = cases.find(
+    ({ id }) => id === 'shipped-with-delivery-policy',
+  );
+  const withoutTool = cases.find(({ id }) => id === 'delivery-paraphrase');
+  const job = { status: 'completed', attempts: 2, result: { order: null } };
+  const unexpected = { attempt: 1, name: 'getOrderStatus', orderNumber: 1051 };
+  assert.equal(
+    assessDraft(withTool, {
+      job,
+      draft: null,
+      calls: [
+        unexpected,
+        { attempt: 2, name: 'getOrderStatus', orderNumber: 1042 },
+      ],
+    }).correctToolDecision,
+    false,
+  );
+  assert.equal(
+    assessDraft(withoutTool, { job, draft: null, calls: [unexpected] })
+      .correctToolDecision,
+    false,
+  );
+});
+
 void test(
-  'recovers AI leases and delivers grounded drafts through Support API and MCP',
-  { timeout: 165_000 },
+  liveEvaluation
+    ? 'evaluates live OpenAI drafts through Support API and MCP'
+    : 'recovers AI leases and delivers grounded drafts through Support API and MCP',
+  { timeout: liveEvaluation ? 300_000 : 165_000 },
   async (t) => {
     const apiDb = await new DataSource(
       createDataSourceOptions(apiMigrator),
@@ -106,26 +187,43 @@ void test(
     const aiPg = { getDataSource: async () => aiDb };
     const jobs = new DraftJobRepository(aiPg);
     const knowledge = new KnowledgeRepository(aiPg);
-    assert.equal(await indexFixturePolicies(aiDb, fixture), 7);
-    assert.equal(await indexFixturePolicies(aiDb, fixture), 7);
-
-    for (const [question, source] of [
-      ['Сколько занимает доставка посылки?', 'shipping-times'],
-      ['Как оформить возврат?', 'returns-window'],
-      ['Не проходит оплата картой', 'payment-card'],
-      ['Есть ли гарантия?', 'warranty-claim'],
-    ]) {
-      const rows = await knowledge.find(fixture, question);
-      assert.ok(rows.some((row) => row.sourceId === source));
+    const retrievalModel = liveEvaluation
+      ? createAssistantModel(
+          validateWorkerEnv({ ...process.env, AI_MODE: 'openai' }),
+        )
+      : fixture;
+    if (!liveEvaluation) {
+      assert.equal(await indexFixturePolicies(aiDb, fixture), 7);
+      assert.equal(await indexFixturePolicies(aiDb, fixture), 7);
+      assert.equal(
+        (await knowledge.find(fixture, 'Статус заказа и срок доставки')).length,
+        3,
+      );
     }
+    const [indexed] = await aiDb.query(
+      'SELECT count(*)::int AS count FROM ai.chunks WHERE embedding_model = $1',
+      [retrievalModel.embeddingModel],
+    );
     assert.equal(
-      (await knowledge.find(fixture, 'Статус заказа и срок доставки')).length,
-      3,
+      indexed.count,
+      7,
+      'Index the seven policies with pnpm ai:index in the evaluation mode',
     );
-    assert.deepEqual(
-      await knowledge.find(fixture, 'Сколько спутников у Юпитера?'),
-      [],
+    const retrieval = await measureRetrieval(knowledge, retrievalModel);
+    t.diagnostic(
+      `Retrieval (${liveEvaluation ? 'openai' : 'fixture'}): ${JSON.stringify(retrieval)}`,
     );
+    if (!liveEvaluation) {
+      const searchOnly = new Set(
+        cases.filter((example) => example.searchOnly).map(({ id }) => id),
+      );
+      assert.deepEqual(
+        [...retrieval.misses, ...retrieval.falseMatches].filter(
+          ({ id }) => !searchOnly.has(id),
+        ),
+        [],
+      );
+    }
 
     const probes = [randomUUID(), randomUUID()];
     await aiDb.query(
@@ -203,6 +301,7 @@ void test(
     let pausedSource;
     const toolFailures = new Map();
     const toolCalls = new Map();
+    const toolInvocations = new Map();
     const proxy = createServer(async (req, res) => {
       try {
         if (pausedSource && req.url.includes(pausedSource)) return;
@@ -214,6 +313,14 @@ void test(
           const source = req.headers['x-source-message-id'];
           toolCalls.set(source, (toolCalls.get(source) ?? 0) + 1);
           const number = body.params.arguments.orderNumber;
+          const row = await job(source);
+          const calls = toolInvocations.get(source) ?? [];
+          calls.push({
+            attempt: row.attempts,
+            name: body.params.name,
+            orderNumber: number,
+          });
+          toolInvocations.set(source, calls);
           const failures = toolFailures.get(number) ?? 0;
           if (failures > 0) {
             toolFailures.set(number, failures - 1);
@@ -466,6 +573,107 @@ void test(
       });
     }
 
+    async function runEvaluation(mode) {
+      const results = [];
+      const tickets = new Map();
+      const followed = new Set(cases.map(({ repeatOf }) => repeatOf));
+      for (const example of cases.filter(({ searchOnly }) => !searchOnly)) {
+        const owner = example.customer === 'customer2' ? outsider : customer;
+        const subject = example.repeatOf
+          ? tickets.get(example.repeatOf)
+          : await ticket(owner, example.linkedOrderNumber);
+        assert.ok(subject, `Missing previous ticket for ${example.id}`);
+        tickets.set(example.id, subject);
+        const historyPath = subject.path + '/messages';
+        const previous = example.repeatOf
+          ? (await get(historyPath, owner).expect(200)).body.items
+          : null;
+        let originalStatus;
+        if (example.repeatOf) {
+          const [order] = await apiDb.query(
+            'SELECT status FROM support.orders WHERE number = $1',
+            [example.linkedOrderNumber],
+          );
+          originalStatus = order.status;
+          const initial = cases.find(({ id }) => id === example.repeatOf);
+          assert.equal(originalStatus, initial.expectedStatus);
+          await apiDb.query(
+            'UPDATE support.orders SET status = $2 WHERE number = $1',
+            [example.linkedOrderNumber, example.expectedStatus],
+          );
+        }
+
+        try {
+          const source = await send(subject, owner, example.question);
+          const row = await eventually(
+            async () => {
+              const current = await job(source.id);
+              assert.ok(
+                ['completed', 'failed'].includes(current?.status),
+                `Job pending for ${example.id}`,
+              );
+              return current;
+            },
+            liveEvaluation ? 80_000 : 35_000,
+          );
+          const draft =
+            row.status === 'completed'
+              ? await awaitDraft(subject, source)
+              : null;
+          const calls = toolInvocations.get(source.id) ?? [];
+          await get(subject.path + '/draft', owner).expect(403);
+          if (draft) await assertSinglePublication(source, draft.id);
+          if (mode === 'fixture') assert.equal(row.attempts, 1, example.id);
+
+          const result = assessDraft(example, { job: row, draft, calls });
+          results.push(result);
+          if (result.issues.length) {
+            t.diagnostic(
+              `Evaluation mismatch (${mode}): ${JSON.stringify({ ...result, calls, order: row.result?.order, failure: row.failure_code, text: draft?.text })}`,
+            );
+          }
+          if (previous) {
+            const { body: history } = await get(historyPath, owner).expect(200);
+            assert.deepEqual(history.items.slice(0, -1), previous);
+            assert.equal(history.items.at(-1).id, source.id);
+          }
+          if (followed.has(example.id) && draft)
+            await send(subject, agent, draft.text);
+        } finally {
+          if (originalStatus !== undefined) {
+            await apiDb.query(
+              'UPDATE support.orders SET status = $2 WHERE number = $1',
+              [example.linkedOrderNumber, originalStatus],
+            );
+          }
+        }
+      }
+
+      const unsupportedStatuses = results.reduce(
+        (count, result) => count + result.unsupportedStatuses.length,
+        0,
+      );
+      const ambiguousStatuses = results.reduce(
+        (count, result) => count + result.ambiguousStatuses.length,
+        0,
+      );
+      const correctToolDecisions = results.filter(
+        (result) => result.correctToolDecision,
+      ).length;
+      const mismatches = results.filter((result) => result.issues.length);
+      t.diagnostic(
+        `Workflow (${mode}): ${JSON.stringify({ correctToolDecisions, cases: results.length, unsupportedStatuses, ambiguousStatuses, mismatches: mismatches.length })}`,
+      );
+      assert.equal(unsupportedStatuses, 0);
+      if (mode === 'fixture') assert.deepEqual(mismatches, []);
+    }
+
+    if (liveEvaluation) {
+      await startWorker({ AI_MODE: 'openai' });
+      await runEvaluation('openai');
+      return;
+    }
+
     const owned = await ticket(customer, 1042);
     const trigger = await send(
       owned,
@@ -656,6 +864,7 @@ void test(
       .set('Authorization', 'Bearer ' + token)
       .expect(404);
 
+    await runEvaluation('fixture');
     await stopWorker(worker);
     const retriedToolTicket = await ticket(customer, 1042);
     toolFailures.set(1042, 1);
@@ -671,6 +880,10 @@ void test(
     assert.equal(statusDraft.needsHuman, false);
     assert.equal((await job(retryTool.id)).attempts, 2);
     assert.equal(toolCalls.get(retryTool.id), 2);
+    assert.deepEqual(toolInvocations.get(retryTool.id), [
+      { attempt: 1, name: 'getOrderStatus', orderNumber: 1042 },
+      { attempt: 2, name: 'getOrderStatus', orderNumber: 1042 },
+    ]);
     await assertSinglePublication(retryTool, statusDraft.id);
 
     const missing = await send(foreign, outsider, 'Где моя посылка?');
