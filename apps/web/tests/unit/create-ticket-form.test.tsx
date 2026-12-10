@@ -15,7 +15,18 @@ vi.mock('../../src/entities/ticket/api/tickets', () => ({
   listCategories: vi.fn(),
 }));
 vi.mock('@tanstack/react-query', () => ({
-  useQuery: () => ({ data: { items: [] }, isPending: false, isError: false }),
+  useQuery: () => ({
+    data: {
+      items: [
+        { id: 'a1000000-0000-4000-8000-000000000001', name: 'Orders' },
+        { id: 'a1000000-0000-4000-8000-000000000002', name: 'Account' },
+        { id: 'a1000000-0000-4000-8000-000000000003', name: 'Other' },
+        { id: 'a1000000-0000-4000-8000-000000000004', name: 'Доставка' },
+      ],
+    },
+    isPending: false,
+    isError: false,
+  }),
   useQueryClient: () => ({ invalidateQueries: invalidateQueriesMock }),
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: pushMock }) }));
@@ -32,6 +43,22 @@ async function fillForm(subject = 'Lost package') {
   await user.type(screen.getByLabelText('Описание'), 'The package did not arrive.');
   return user;
 }
+
+it('shows Russian category labels and submits the selected category ID', async () => {
+  createTicketMock.mockResolvedValue({ id: 'ticket-1' });
+  render(<CreateTicketForm />);
+
+  expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+    'Без категории', 'Заказы', 'Аккаунт', 'Другое', 'Доставка',
+  ]);
+  const user = await fillForm();
+  await user.selectOptions(screen.getByRole('combobox'), screen.getByRole('option', { name: 'Заказы' }));
+  await user.click(screen.getByRole('button', { name: 'Создать заявку' }));
+
+  expect(createTicketMock).toHaveBeenCalledWith(expect.objectContaining({
+    categoryId: 'a1000000-0000-4000-8000-000000000001',
+  }));
+});
 
 it.each([
   new ApiError('SERVICE_UNAVAILABLE', 503, 'Unavailable'),

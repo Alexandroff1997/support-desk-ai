@@ -16,16 +16,17 @@ async function openConversation(page: Page) {
   await page.goto(ticketPath);
 }
 
-async function closeConversation(page: Page, width: number) {
-  if (width < 832) {
-    await page.getByRole('button', { name: 'Открыть меню' }).click();
-    await page.getByRole('dialog', { name: 'Меню' }).getByRole('button', { name: 'Заявка', exact: true }).click();
-  } else {
-    await page.getByRole('group', { name: 'Представление диалога' }).getByRole('button', { name: 'Заявка' }).click();
-  }
-  await page.getByRole('button', { name: 'Закрыть заявку', exact: true }).click();
+async function closeConversation(page: Page) {
+  const close = page.getByRole('button', { name: 'Закрыть заявку', exact: true });
+  const confirmation = page.getByRole('dialog', { name: 'Закрыть заявку?' });
+  await close.click();
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole('button', { name: 'Отмена' }).click();
+  await expect(confirmation).toBeHidden();
+  await expect(page.locator('.chat-heading').getByText('В работе', { exact: true })).toBeVisible();
+  await close.click();
+  await confirmation.getByRole('button', { name: 'Всё равно закрыть' }).click();
   await expect(page.locator('.chat-heading').getByText('Закрыта', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Вернуться в диалог' }).click();
 }
 
 for (const [theme, width] of [['light', 1280], ['dark', 390]] as const) {
@@ -57,7 +58,7 @@ for (const [theme, width] of [['light', 1280], ['dark', 390]] as const) {
       await expect(field).toHaveValue('');
       if (keepDraft) await field.fill('Сохранённый черновик');
 
-      await closeConversation(page, width);
+      await closeConversation(page);
       await expect(field).toBeDisabled();
       await expect(send).toBeDisabled();
       await expect(field).toHaveValue(keepDraft ? 'Сохранённый черновик' : '');

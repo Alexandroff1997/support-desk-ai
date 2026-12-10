@@ -151,7 +151,7 @@ for (const [theme, canvas, surface] of [
       expect(contrast(colors.color, colors.backgroundColor)).toBeGreaterThanOrEqual(4.5);
     }
 
-    const details = page.getByRole('group', { name: 'Представление диалога' }).getByRole('button', { name: 'Заявка' });
+    const details = page.getByRole('region', { name: 'Детали заявки' }).getByText('Описание', { exact: true });
     await details.focus();
     await expect(details).toHaveCSS('outline-width', '2px');
     expect(contrast((await getColors(details)).outlineColor, surface)).toBeGreaterThanOrEqual(3);

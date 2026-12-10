@@ -67,6 +67,11 @@ export const ticketStatusSchema = z.enum([
 ]);
 export type TicketStatus = z.infer<typeof ticketStatusSchema>;
 
+export const ticketResolutionRequestSchema = z
+  .object({ action: z.enum(['answer', 'confirm', 'continue']) })
+  .strict();
+export type TicketResolutionRequest = z.infer<typeof ticketResolutionRequestSchema>;
+
 export const ticketSummarySchema = z
   .object({
     id: uuidSchema,
@@ -283,6 +288,7 @@ export type KafkaDraftReady = z.infer<typeof kafkaDraftReadySchema>;
 
 export const socketEvents = {
   subscribe: 'ticket.subscribe',
+  ticketStatusChanged: 'ticket.status_changed',
   messageCreated: 'message.created',
   draftUpdated: 'draft.updated',
 } as const;
@@ -297,6 +303,9 @@ export const ticketSubscriptionAckSchema = z.discriminatedUnion('ok', [
   z.object({ ok: z.literal(false), error: apiErrorSchema }).strict(),
 ]);
 export type TicketSubscriptionAck = z.infer<typeof ticketSubscriptionAckSchema>;
+
+export const socketTicketStatusChangedSchema = ticketSubscriptionSchema;
+export type SocketTicketStatusChanged = z.infer<typeof socketTicketStatusChangedSchema>;
 
 export const socketMessageCreatedSchema = messageSchema;
 export type SocketMessageCreated = z.infer<typeof socketMessageCreatedSchema>;

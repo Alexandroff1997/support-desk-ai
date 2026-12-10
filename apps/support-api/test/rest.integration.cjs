@@ -325,6 +325,70 @@ void test(
       .query({ beforeSeq: 1, afterSeq: 0 })
       .expect(400);
 
+    const resolutionTicket = await post('/api/tickets', customer.cookie)
+      .send({ ...ticketInput, subject: 'Resolution workflow' })
+      .expect(201);
+    const resolutionPath = '/api/tickets/' + resolutionTicket.body.id;
+    await post(resolutionPath + '/claim', winner.cookie).expect(200);
+    const resolution = resolutionPath + '/resolution';
+    const setResolution = (actor, action) => post(resolution, actor.cookie).send({ action });
+    await setResolution(customer, 'confirm').expect(409);
+    await setResolution(customer, 'answer').expect(403);
+    await setResolution(otherAgent, 'answer').expect(403);
+    await setResolution(winner, 'confirm').expect(403);
+    await setResolution(winner, 'invalid').expect(400);
+    const answered = await setResolution(winner, 'answer').expect(200);
+    assert.equal(answered.body.status, 'resolved');
+    assert.deepEqual((await setResolution(winner, 'answer').expect(200)).body, answered.body);
+    await setResolution(otherCustomer, 'confirm').expect(404);
+    const continued = await setResolution(customer, 'continue').expect(200);
+    assert.equal(continued.body.status, 'in_progress');
+    assert.equal(continued.body.assigneeId, winner.user.id);
+    await setResolution(winner, 'answer').expect(200);
+    const confirmed = await setResolution(customer, 'confirm').expect(200);
+    assert.equal(confirmed.body.status, 'closed');
+    await setResolution(customer, 'continue').expect(409);
+
+    const timedTicket = await post('/api/tickets', customer.cookie)
+      .send({ ...ticketInput, subject: 'Automatic resolution' })
+      .expect(201);
+    const timedId = timedTicket.body.id;
+    const timedPath = '/api/tickets/' + timedId;
+    await post(timedPath + '/claim', winner.cookie).expect(200);
+    await post(timedPath + '/resolution', winner.cookie)
+      .send({ action: 'answer' })
+      .expect(200);
+    const getDeadline = async () => (await db.query(
+      `SELECT resolution_due_at AS due_at,
+              EXTRACT(EPOCH FROM (resolution_due_at - updated_at))::int AS seconds
+         FROM support.tickets WHERE id = $1`,
+      [timedId],
+    ))[0];
+    const deadline = await getDeadline();
+    assert.equal(deadline.seconds, 120);
+    await post(timedPath + '/resolution', winner.cookie)
+      .send({ action: 'answer' })
+      .expect(200);
+    assert.deepEqual(await getDeadline(), deadline);
+    assert.equal((await get(timedPath, customer.cookie).expect(200)).body.status, 'resolved');
+    await db.query(
+      `UPDATE support.tickets SET resolution_due_at = now() - interval '1 second'
+        WHERE id = $1`,
+      [timedId],
+    );
+    await post(timedPath + '/resolution', customer.cookie)
+      .send({ action: 'continue' })
+      .expect(409);
+    let status;
+    const waitUntil = Date.now() + 10_000;
+    do {
+      status = (await get(timedPath, customer.cookie).expect(200)).body.status;
+      if (status === 'closed') break;
+      await delay(150);
+    } while (Date.now() < waitUntil);
+    assert.equal(status, 'closed');
+    assert.equal((await getDeadline()).due_at, null);
+
     const [closed, closedAgain] = await Promise.all([
       post(path + '/close', winner.cookie).expect(200),
       post(path + '/close', winner.cookie).expect(200),

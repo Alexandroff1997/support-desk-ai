@@ -6,7 +6,10 @@ import { Button } from './button';
 type DialogProps = {
   title: string;
   triggerLabel: string;
+  triggerClassName?: string;
   children: ReactNode;
+  disabled?: boolean;
+  confirm?: { label: string; onConfirm: () => void };
   inlinePanel?: { mediaQuery: string; focusId: string };
 };
 
@@ -26,10 +29,11 @@ function containTabFocus(event: KeyboardEvent<HTMLDialogElement>) {
   }
 }
 
-export function Dialog({ title, triggerLabel, children, inlinePanel }: DialogProps) {
+export function Dialog({ title, triggerLabel, triggerClassName, children, disabled, confirm, inlinePanel }: DialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
+  const descriptionId = useId();
   const inlineQuery = inlinePanel?.mediaQuery;
 
   useEffect(() => {
@@ -53,20 +57,31 @@ export function Dialog({ title, triggerLabel, children, inlinePanel }: DialogPro
 
   return (
     <>
-      <Button ref={triggerRef} aria-haspopup="dialog" variant="secondary" onClick={() => dialogRef.current?.showModal()}>
+      <Button ref={triggerRef} className={triggerClassName} disabled={disabled} aria-haspopup="dialog" variant="secondary" onClick={() => dialogRef.current?.showModal()}>
         {triggerLabel}
       </Button>
       <dialog
         ref={dialogRef}
         aria-labelledby={titleId}
+        aria-describedby={confirm ? descriptionId : undefined}
         onClose={restoreFocus}
         onKeyDown={containTabFocus}
         className="app-panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-5 text-foreground shadow-xl sm:p-6"
       >
         <h2 id={titleId} className="text-xl font-semibold">{title}</h2>
-        <div className="mt-4">{children}</div>
-        <form method="dialog" className="mt-6 flex justify-end">
-          <Button type="submit">Закрыть</Button>
+        <div id={descriptionId} className="mt-4">{children}</div>
+        <form method="dialog" className="mt-6 flex flex-wrap justify-end gap-2">
+          {confirm ? (
+            <>
+              <Button type="submit" variant="secondary">Отмена</Button>
+              <Button disabled={disabled} onClick={() => {
+                dialogRef.current?.close();
+                confirm.onConfirm();
+              }}>
+                {confirm.label}
+              </Button>
+            </>
+          ) : <Button type="submit">Закрыть</Button>}
         </form>
       </dialog>
     </>

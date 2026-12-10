@@ -12,6 +12,12 @@ import { Input } from '../../../shared/ui/input';
 import { ticketKeys } from '../../../entities/ticket/model/ticket-keys';
 import { createTicket, listCategories } from '../../../entities/ticket/api/tickets';
 
+const categoryLabels = new Map([
+  ['Orders', 'Заказы'],
+  ['Account', 'Аккаунт'],
+  ['Other', 'Другое'],
+]);
+
 function validationMessage(path: PropertyKey | undefined, code: string) {
   if (path === 'subject') {
     if (code === 'too_small') return 'Укажите тему заявки.';
@@ -121,7 +127,7 @@ export function CreateTicketForm() {
         >
           <option value="">Без категории</option>
           {categoriesQuery.data?.items.map((category) => (
-            <option key={category.id} value={category.id}>{category.name}</option>
+            <option key={category.id} value={category.id}>{categoryLabels.get(category.name) ?? category.name}</option>
           ))}
         </select>
         {categoriesQuery.isPending && <p className="text-sm text-muted" role="status">Загружаем категории…</p>}

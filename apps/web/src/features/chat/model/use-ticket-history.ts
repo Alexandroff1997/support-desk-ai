@@ -1,6 +1,6 @@
 'use client';
 
-import { socketEvents, socketMessageCreatedSchema, ticketSubscriptionAckSchema, type Message, type MessageHistoryResponse, type User } from '@support-desk/contracts';
+import { socketEvents, socketMessageCreatedSchema, socketTicketStatusChangedSchema, ticketSubscriptionAckSchema, type Message, type MessageHistoryResponse, type User } from '@support-desk/contracts';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useSessionSocket } from '../../../entities/session/model/socket-provider';
 import { getTicketMessages } from '../../../entities/ticket/api/tickets';
@@ -9,7 +9,12 @@ import { createTicketOutbox } from './ticket-outbox';
 
 const historyRefreshMs = 30_000;
 
-export function useTicketHistory(ticketId: string, initialHistory: MessageHistoryResponse, { id, role }: User) {
+export function useTicketHistory(
+  ticketId: string,
+  initialHistory: MessageHistoryResponse,
+  { id, role }: User,
+  refreshTicket: () => void,
+) {
   const socket = useSessionSocket();
   const [history, dispatch] = useReducer(messageHistoryReducer, initialHistory, createMessageHistory);
   const [olderStatus, setOlderStatus] = useState<'idle' | 'loading' | 'error'>('idle');
@@ -82,6 +87,11 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
       else buffer.push(parsed.data);
     }
 
+    function receiveStatusChange(input: unknown) {
+      const parsed = socketTicketStatusChangedSchema.safeParse(input);
+      if (parsed.success && parsed.data.ticketId === ticketId) refreshTicket();
+    }
+
     async function join() {
       if (!socket.connected || subscription !== 'idle') return;
       subscription = 'joining';
@@ -96,6 +106,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
           void catchUp();
           return;
         }
+        refreshTicket();
         // A refresh already in flight may have started before joining the room.
         if (inFlight.current) await inFlight.current.promise;
         if (!isCurrent()) return;
@@ -138,6 +149,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
     const goOffline = () => { socket.disconnect(); };
     // Register the listener before asking the server to join the ticket room.
     socket.on(socketEvents.messageCreated, receive);
+    socket.on(socketEvents.ticketStatusChanged, receiveStatusChange);
     socket.on('connect', join);
     socket.on('disconnect', disconnect);
     socket.on('connect_error', connectionError);
@@ -154,6 +166,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
       inFlight.current = null;
       olderPending.current = false;
       socket.off(socketEvents.messageCreated, receive);
+      socket.off(socketEvents.ticketStatusChanged, receiveStatusChange);
       socket.off('connect', join);
       socket.off('disconnect', disconnect);
       socket.off('connect_error', connectionError);
@@ -165,7 +178,7 @@ export function useTicketHistory(ticketId: string, initialHistory: MessageHistor
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.clearInterval(timer);
     };
-  }, [catchUp, receiveMessages, socket, ticketId]);
+  }, [catchUp, receiveMessages, refreshTicket, socket, ticketId]);
 
   useEffect(() => {
     if (history.hasGap && navigator.onLine) void catchUp(true);

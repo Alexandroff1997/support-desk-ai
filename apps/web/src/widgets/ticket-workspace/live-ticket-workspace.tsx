@@ -1,9 +1,9 @@
 'use client';
 
-import type { MessageHistoryResponse, Ticket, User } from '@support-desk/contracts';
+import type { MessageHistoryResponse, Ticket, TicketResolutionRequest, User } from '@support-desk/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
-import { claimTicket, closeTicket, getTicket, listCategories, sendTicketMessage } from '../../entities/ticket/api/tickets';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { claimTicket, closeTicket, getTicket, listCategories, sendTicketMessage, updateTicketResolution } from '../../entities/ticket/api/tickets';
 import { ticketKeys } from '../../entities/ticket/model/ticket-keys';
 import { useTicketList } from '../../entities/ticket/model/use-ticket-list';
 import { useTicketDraft } from '../../entities/ticket/model/use-ticket-draft';
@@ -13,6 +13,8 @@ import { SignOutButton } from '../../features/sign-out/ui/sign-out-button';
 import type { Theme } from '../../features/theme/model/theme-cookie';
 import { ApiError } from '../../shared/api/api-error';
 import { Button } from '../../shared/ui/button';
+import { Dialog } from '../../shared/ui/dialog';
+import { Icon } from '../../shared/ui/icon';
 import { TicketList } from '../ticket-list/ticket-list';
 import { TicketWorkspace } from './ticket-workspace';
 
@@ -25,6 +27,7 @@ type Props = {
 
 export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme }: Props) {
   const id = initialTicket.id;
+  const resolutionQuestionId = useId();
   const queryClient = useQueryClient();
   const detailKey = ticketKeys.detail(id);
   const { data: ticket } = useQuery({
@@ -33,7 +36,14 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
     initialData: initialTicket,
     refetchInterval: 15_000,
   });
-  const history = useTicketHistory(id, initialHistory, user);
+  const refreshTicket = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ticketKeys.detail(id) }),
+      queryClient.invalidateQueries({ queryKey: ticketKeys.list('mine') }),
+      queryClient.invalidateQueries({ queryKey: ticketKeys.list('queue') }),
+    ]);
+  }, [id, queryClient]);
+  const history = useTicketHistory(id, initialHistory, user, refreshTicket);
   const inFlight = useRef(new Set<string>());
   const [lastAttempt, setLastAttempt] = useState<string>();
   const [lastAccepted, setLastAccepted] = useState<string>();
@@ -74,20 +84,12 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
   }, [lastAttempt, lastAttemptConfirmed, failedMessage, lastOutgoing?.delivery]);
 
   const update = useMutation({
-    mutationFn: (action: 'claim' | 'close') => action === 'claim' ? claimTicket(id) : closeTicket(id),
-    async onSuccess(result) {
-      await queryClient.cancelQueries({ queryKey: detailKey });
-      queryClient.setQueryData(detailKey, result);
-      void queryClient.invalidateQueries({ queryKey: ticketKeys.list('mine') });
-      void queryClient.invalidateQueries({ queryKey: ticketKeys.list('queue') });
+    mutationFn: (action: 'claim' | 'close' | TicketResolutionRequest['action']) => {
+      if (action === 'claim') return claimTicket(id);
+      if (action === 'close') return closeTicket(id);
+      return updateTicketResolution(id, action);
     },
-    async onError() {
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: detailKey }),
-        queryClient.invalidateQueries({ queryKey: ticketKeys.list('mine') }),
-        queryClient.invalidateQueries({ queryKey: ticketKeys.list('queue') }),
-      ]);
-    },
+    onSettled: refreshTicket,
   });
 
   async function transmit({ text, clientMessageId }: OutgoingMessage): Promise<'blocked' | void> {
@@ -138,24 +140,57 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
   }
 
   const changeFailed = update.isError && (
-    update.variables === 'claim' ? !assignedHere : ticket.status !== 'closed'
+    !(update.variables === 'claim' && assignedHere) &&
+    !(update.variables === 'close' && ticket.status === 'closed') &&
+    !(update.variables === 'answer' && ticket.status === 'resolved')
   );
-  const actions = operator ? (
+  const errorNotice = changeFailed && (
+    <p role="alert" className="ticket-action-error text-sm text-error">
+      {update.variables === 'claim' && update.error instanceof ApiError && update.error.status === 409
+        ? 'Заявку уже взял другой оператор.' : 'Не удалось изменить заявку. Попробуйте ещё раз.'}
+    </p>
+  );
+  const canClaim = operator && ticket.status === 'open' && ticket.assigneeId === null;
+  const canClose = operator && assignedHere && ticket.status !== 'closed';
+  const actions = canClaim || canClose || (operator && errorNotice) ? (
     <>
-      {ticket.status === 'open' && ticket.assigneeId === null && (
-        <Button variant="secondary" disabled={update.isPending} onClick={() => update.mutate('claim')}>Взять в работу</Button>
+      {canClaim && (
+        <Button disabled={update.isPending} onClick={() => update.mutate('claim')}>
+          <Icon name="arrowRight" />Взять в работу
+        </Button>
       )}
-      {ticket.status !== 'closed' && assignedHere && (
-        <Button variant="secondary" disabled={update.isPending} onClick={() => update.mutate('close')}>Закрыть заявку</Button>
+      {ticket.status === 'in_progress' && assignedHere && (
+        <Button variant="secondary" className="ticket-action--answer" disabled={update.isPending} onClick={() => update.mutate('answer')}>
+          <Icon name="check" />Отметить, что ответ дан
+        </Button>
       )}
-      {changeFailed && (
-        <p role="alert" className="text-sm text-error">
-          {update.variables === 'claim' && update.error instanceof ApiError && update.error.status === 409
-            ? 'Заявку уже взял другой оператор.' : 'Не удалось изменить заявку. Попробуйте ещё раз.'}
-        </p>
+      {canClose && (
+        <Dialog title="Закрыть заявку?" triggerLabel="Закрыть заявку" triggerClassName="ticket-action--close"
+          disabled={update.isPending} confirm={{ label: 'Всё равно закрыть', onConfirm: () => update.mutate('close') }}>
+          Клиент ещё не подтвердил, что вопрос решён. После закрытия переписка будет доступна только для чтения.
+        </Dialog>
       )}
+      {errorNotice}
     </>
   ) : undefined;
+  const resolutionPrompt = !operator && ticket.status === 'resolved' && (
+    <div className="resolution-prompt" role="group" aria-labelledby={resolutionQuestionId}>
+      <div role="status">
+        <p id={resolutionQuestionId} className="resolution-prompt__question">Ваша проблема решена?</p>
+        <p className="resolution-prompt__hint">На ответ даётся 2 минуты. Без ответа заявка закроется автоматически.</p>
+      </div>
+      <div className="resolution-prompt__actions">
+        <Button variant="secondary" className="ticket-action--answer" disabled={update.isPending}
+          onClick={() => update.mutate('confirm')}>
+          <Icon name="check" />Да, решена
+        </Button>
+        <Button variant="secondary" disabled={update.isPending} onClick={() => update.mutate('continue')}>
+          Нет, нужна помощь
+        </Button>
+      </div>
+      {errorNotice}
+    </div>
+  );
 
   return (
     <TicketWorkspace
@@ -174,6 +209,7 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
         </div>
       )}
       actions={actions}
+      resolutionPrompt={resolutionPrompt}
       composer={{
         ...draft,
         draft: draft.draft && { ...draft.draft, category },

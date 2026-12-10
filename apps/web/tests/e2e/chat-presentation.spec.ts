@@ -14,14 +14,26 @@ async function signIn(page: Page, email = 'agent1@example.test') {
   await page.goto(`/tickets/${ticketId}`);
 }
 
-test('glass composer overlays the scrollable history while the latest message remains above it', async ({ page }) => {
+test('the ticket card and composer overlay the scrollable chat from opposite sides', async ({ page }) => {
   await signIn(page);
   const history = page.getByRole('region', { name: 'История переписки' });
+  const card = page.getByRole('region', { name: 'Детали заявки' });
   const capsule = page.locator('.composer-capsule');
   const historyBox = (await history.boundingBox())!;
+  const cardBox = (await card.boundingBox())!;
   const capsuleBox = (await capsule.boundingBox())!;
-  expect(capsuleBox.y).toBeGreaterThan(historyBox.y);
+  expect(cardBox.y).toBeGreaterThanOrEqual(historyBox.y);
+  expect(cardBox.y + cardBox.height).toBeLessThan(capsuleBox.y);
   expect(capsuleBox.y + capsuleBox.height).toBeLessThanOrEqual(historyBox.y + historyBox.height);
+  await expect(card).toHaveCSS('backdrop-filter', /blur\(/);
+  const alpha = await card.evaluate((element) => {
+    const context = document.createElement('canvas').getContext('2d')!;
+    context.fillStyle = getComputedStyle(element).backgroundColor;
+    context.fillRect(0, 0, 1, 1);
+    return context.getImageData(0, 0, 1, 1).data[3];
+  });
+  expect(alpha).toBeGreaterThan(0);
+  expect(alpha).toBeLessThan(255);
   const last = await page.getByRole('article').last().boundingBox();
   expect(last!.y + last!.height).toBeLessThan(capsuleBox.y);
 });
@@ -194,7 +206,7 @@ for (const [theme, width] of [['light', 1280], ['dark', 390]] as const) {
     await signIn(page, 'customer1@example.test');
     await page.goto('/tickets');
     const statuses = page.getByRole('table', { name: 'Заявки' }).locator('.ticket-status');
-    await expect(statuses).toHaveText(['Открыта', 'В работе', 'Решена', 'Закрыта']);
+    await expect(statuses).toHaveText(['Открыта', 'В работе', 'Ответ дан', 'Закрыта']);
     const colors = await statuses.evaluateAll((elements) => elements.map((element) => {
       const style = getComputedStyle(element);
       return { foreground: style.color, background: style.backgroundColor };

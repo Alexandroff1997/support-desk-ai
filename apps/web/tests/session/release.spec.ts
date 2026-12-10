@@ -171,11 +171,10 @@ test('FE07/08: customer and operator complete an AI-assisted return reply', asyn
     await expect(customer.getByRole('list', { name: 'История сообщений' }).getByText(finalReply, { exact: true })).toHaveCount(1);
     await expect(customer.getByText(question, { exact: true })).toHaveCount(1);
 
-    await agent.getByRole('group', { name: 'Представление диалога' }).getByRole('button', { name: 'Заявка' }).click();
     const details = agent.getByRole('region', { name: 'Детали заявки' });
     await details.getByRole('button', { name: 'Закрыть заявку' }).click();
+    await agent.getByRole('dialog', { name: 'Закрыть заявку?' }).getByRole('button', { name: 'Всё равно закрыть' }).click();
     await expect(details.getByText('Закрыта', { exact: true })).toBeVisible();
-    await details.getByRole('button', { name: 'Вернуться в диалог' }).click();
     await expect(operatorComposer).toBeDisabled();
     await customer.reload();
     await expect(customer.locator('.chat-heading').getByText('Закрыта', { exact: true })).toBeVisible();

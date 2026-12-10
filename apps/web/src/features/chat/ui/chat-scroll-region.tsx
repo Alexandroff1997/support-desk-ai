@@ -2,13 +2,15 @@
 
 import { type ReactNode, useLayoutEffect, useRef } from 'react';
 
-export function ChatScrollRegion({ children, firstId, lastId, composer }: {
+export function ChatScrollRegion({ children, firstId, lastId, header, composer }: {
   children: ReactNode;
+  header?: ReactNode;
   composer?: ReactNode;
   firstId?: string;
   lastId?: string;
 }) {
   const region = useRef<HTMLDivElement>(null);
+  const headerLayer = useRef<HTMLDivElement>(null);
   const composerLayer = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
   const anchor = useRef<{ id: string; top: number } | null>(null);
@@ -30,24 +32,39 @@ export function ChatScrollRegion({ children, firstId, lastId, composer }: {
 
   useLayoutEffect(() => {
     const element = region.current!;
+    let headerHeight = 0;
+
     function updateLayout() {
+      const nextHeaderHeight = headerLayer.current?.getBoundingClientRect().height ?? 0;
+      const headerChange = nextHeaderHeight - headerHeight;
+      const scrollTop = element.scrollTop;
+      if (headerChange) {
+        headerHeight = nextHeaderHeight;
+        element.style.setProperty('--chat-header-height', `${headerHeight}px`);
+      }
       const height = `${composerLayer.current?.getBoundingClientRect().height ?? 0}px`;
       if (element.style.getPropertyValue('--composer-overlay-height') !== height) {
         element.style.setProperty('--composer-overlay-height', height);
       }
-      if (element.clientHeight && follow.current) element.scrollTop = element.scrollHeight;
+      if (element.clientHeight && follow.current) {
+        element.scrollTop = element.scrollHeight;
+      } else if (headerChange && scrollTop > 0) {
+        element.scrollTop = scrollTop + headerChange;
+      }
       const first = element.querySelector<HTMLElement>('[data-message-id]');
       if (first && anchor.current) anchor.current.top = first.offsetTop;
     }
     updateLayout();
     const observer = new ResizeObserver(updateLayout);
     observer.observe(element);
+    if (headerLayer.current) observer.observe(headerLayer.current);
     if (composerLayer.current) observer.observe(composerLayer.current);
     return () => observer.disconnect();
   }, []);
 
   return (
     <div className="conversation workspace-pattern" tabIndex={-1}>
+      {header && <div ref={headerLayer} className="chat-header-layer">{header}</div>}
       <div ref={region} role="region" aria-label="История переписки" tabIndex={0} className="chat-history"
         onScroll={({ currentTarget }) => {
           if (currentTarget.clientHeight) {

@@ -36,47 +36,137 @@
   min-height: 0;
   display: flex;
   flex-direction: column;
-  padding-top: max(16px, env(safe-area-inset-top));
 }
-.view-switch {
+.chat-header-layer {
+  position: absolute;
+  z-index: 3;
+  inset: 0 var(--chat-gutter) auto;
   display: flex;
-  align-self: center;
-  width: min(280px, 72%);
-  min-height: 44px;
-  margin-bottom: 16px;
-  border-radius: 32px;
-  background: var(--support-switch);
-  font-size: 16px;
+  flex-direction: column;
+  max-block-size: 58%;
+  padding-top: max(12px, env(safe-area-inset-top));
+  pointer-events: none;
 }
-.view-switch button { flex: 1; border-radius: inherit; cursor: pointer; }
-.view-switch button[aria-pressed=true] { background: var(--support-switch-active); font-weight: 600; }
-
 .chat-heading {
-  margin-inline: 16px;
-  padding: 16px 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--support-border);
+  border-radius: var(--support-radius);
+  background: var(--support-composer-surface);
+  box-shadow: var(--support-composer-shadow);
+  -webkit-backdrop-filter: blur(18px) saturate(130%);
+  backdrop-filter: blur(18px) saturate(130%);
+  overflow: auto;
+  pointer-events: auto;
+}
+.chat-title {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 14px;
+}
+.chat-title a { display: none; }
+.chat-title h1 {
+  min-width: 0;
+  align-self: center;
+  font-size: clamp(18px, 1.7vw, 25px);
+  line-height: 1.25;
+  letter-spacing: -.025em;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.chat-heading-meta { display: grid; justify-items: end; gap: 4px; }
+.chat-heading .ticket-status {
+  min-height: 28px;
+  padding-inline: 10px;
+  font-weight: 700;
+}
+.chat-heading .ticket-status__icon {
+  box-sizing: content-box;
+  padding: 2px;
+  border-radius: 50%;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+.order-summary { margin: 0; color: var(--support-muted); font-size: 12px; line-height: 1.4; }
+.ticket-description { margin-top: 4px; }
+.ticket-description summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  min-height: 32px;
+  padding-inline: 5px 8px;
+  border-radius: 8px;
+  color: var(--support-action);
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.ticket-description summary:hover { background: var(--support-selection); }
+.ticket-description summary::-webkit-details-marker { display: none; }
+.ticket-description summary svg { width: 16px; height: 16px; flex: none; }
+.ticket-description[open] summary svg { rotate: 180deg; }
+.ticket-description p {
+  max-width: 75ch;
+  margin: 4px 0 10px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--support-border);
+  font-size: 14px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.ticket-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding-top: 9px;
+  border-top: 1px solid var(--support-border);
+}
+:is(.ticket-actions, .resolution-prompt__actions) > .app-action {
+  gap: 5px;
+  padding-inline: 10px;
+  font-size: 13px;
+  font-weight: 650;
+}
+:is(.ticket-actions, .resolution-prompt__actions) svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  stroke-width: 1.8;
+}
+:is(.ticket-actions, .resolution-prompt__actions) .ticket-action--answer {
+  color: light-dark(#315b49, #a8c8b7);
+}
+.ticket-actions .ticket-action--close {
+  color: light-dark(#80464b, #d6a5aa);
+}
+:is(.ticket-actions, .resolution-prompt__actions) :is(.ticket-action--answer, .ticket-action--close) {
+  background: color-mix(in srgb, var(--support-surface), currentColor 4%);
+  border-color: color-mix(in srgb, var(--support-border), currentColor 55%);
+}
+:is(.ticket-actions, .resolution-prompt__actions) :is(.ticket-action--answer, .ticket-action--close):hover {
+  background: color-mix(in srgb, var(--support-surface), currentColor 10%);
+}
+.ticket-action-error { flex-basis: 100%; }
+
+.resolution-prompt {
+  align-self: center;
+  display: grid;
+  gap: 8px;
+  width: min(calc(100% - var(--chat-gutter) * 2), 28rem);
+  margin-bottom: 10px;
+  padding: 12px 14px;
   border: 1px solid var(--support-border);
   border-radius: var(--support-radius);
   background: var(--support-panel);
-  overflow: auto;
-  max-height: 32%;
-  flex: none;
+  box-shadow: var(--support-composer-shadow);
+  pointer-events: auto;
 }
-.chat-title { display: flex; align-items: center; gap: 10px; }
-.chat-title a { display: none; }
-.chat-title-copy { min-width: 0; flex: 1; }
-.chat-eyebrow { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; color: var(--support-muted); font-size: 12px; font-weight: 500; line-height: 1.4; }
-.chat-eyebrow svg { width: 15px; height: 15px; flex: none; }
-.chat-title h1 {
-  max-inline-size: 52ch;
-  font-size: clamp(20px, 1.8vw, 26px);
-  line-height: 1.3;
-  letter-spacing: -.02em;
-  font-weight: 600;
-  text-wrap: pretty;
-  overflow-wrap: anywhere;
-}
-.chat-heading-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-top: 12px; }
-.order-summary { margin: 0; color: var(--support-muted); font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+.resolution-prompt__question { font-size: 15px; font-weight: 650; }
+.resolution-prompt__hint { margin-top: 3px; color: var(--support-muted); font-size: 13px; }
+.resolution-prompt__actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .conversation {
   position: relative;
@@ -94,6 +184,8 @@
   overscroll-behavior: contain;
   container-type: size;
   padding-inline: var(--chat-gutter);
+  padding-top: var(--chat-header-height, 0px);
+  scroll-padding-top: calc(var(--chat-header-height, 0px) + 8px);
   padding-bottom: calc(var(--composer-overlay-height, 0px) + 12px);
   scroll-padding-bottom: calc(var(--composer-overlay-height, 0px) + 12px);
   outline-offset: -3px;
@@ -185,24 +277,24 @@
   .chat-date-divider { width: min(100%, calc(42rem + 44px)); }
 }
 
-.ticket-details { display: none; flex: 1; min-height: 0; gap: 16px; padding: 16px; overflow: auto; }
-.ticket-description { width: 100%; max-width: 64rem; padding: clamp(18px, 2vw, 26px); border: 1px solid var(--support-border); border-radius: var(--support-radius); background: var(--support-surface); }
-.ticket-description h2 { margin-bottom: 10px; color: var(--support-muted); font-size: 14px; font-weight: 600; line-height: 1.4; }
-.ticket-description p { max-width: 75ch; font-size: 15px; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
-.ticket-details-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ticket-workspace[data-view=ticket] .conversation { display: none; }
-.ticket-workspace[data-view=ticket] .ticket-details { display: flex; flex-direction: column; }
-
 @media (max-width: 51.999rem) {
-  .ticket-workspace { --chat-gutter: 16px; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
-  .ticket-chat { padding: 0; }
-  .view-switch { display: none; }
-  .chat-heading { margin-inline: 12px; padding: 12px 14px; border-radius: 17px; }
-  .chat-title { gap: 6px; }
-  .chat-title a { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: -8px; }
-  .chat-title a svg { width: 27px; height: 27px; }
-  .chat-title h1 { font-size: clamp(20px, 5.2vw, 24px); }
-  .chat-heading-meta { margin-inline-start: 36px; margin-top: 10px; }
-  .ticket-details { padding: 12px; }
+  .ticket-workspace { --chat-gutter: 12px; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+  .chat-header-layer { padding-top: 5px; }
+  .chat-heading { padding: 8px 10px; }
+  .chat-title { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 5px 8px; }
+  .chat-title a {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    margin-inline-start: -5px;
+    border-radius: 10px;
+    color: var(--support-action);
+  }
+  .chat-title a:hover { background: var(--support-selection); }
+  .chat-title a svg { width: 23px; height: 23px; }
+  .chat-title h1 { font-size: clamp(17px, 4.1vw, 21px); }
+  .chat-heading .ticket-status { padding-inline: 6px; font-size: 12px; }
+  .ticket-description summary { min-height: 44px; }
   .bubble { max-width: 92%; }
 }

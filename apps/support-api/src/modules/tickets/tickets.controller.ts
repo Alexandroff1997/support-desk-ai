@@ -27,6 +27,7 @@ import {
   ticketListQuerySchema,
   ticketListResponseSchema,
   ticketParamsSchema,
+  ticketResolutionRequestSchema,
   ticketSchema,
   type CategoryListResponse,
   type CreateTicketRequest,
@@ -34,6 +35,7 @@ import {
   type Ticket,
   type TicketListQuery,
   type TicketListResponse,
+  type TicketResolutionRequest,
 } from '@support-desk/contracts';
 import type { AuthenticatedRequest } from '../auth/session.guard';
 import { SessionGuard } from '../auth/session.guard';
@@ -190,6 +192,41 @@ export class TicketsController {
     @Param({ schema: ticketParamsSchema }) params: { ticketId: string },
   ): Promise<Ticket> {
     return this.tickets.claim(request.user, params.ticketId);
+  }
+
+  @Post('tickets/:ticketId/resolution')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({
+    description: 'Ticket status updated',
+    standardSchema: ticketSchema,
+  })
+  @ApiBadRequestResponse({
+    description: 'Invalid resolution action',
+    standardSchema: apiErrorSchema,
+  })
+  @ApiForbiddenResponse({
+    description: 'This action is unavailable to the caller',
+    standardSchema: apiErrorSchema,
+  })
+  @ApiNotFoundResponse({
+    description: 'Ticket was not found',
+    standardSchema: apiErrorSchema,
+  })
+  @ApiConflictResponse({
+    description: 'The current status does not allow this action',
+    standardSchema: apiErrorSchema,
+  })
+  updateResolution(
+    @Req() request: AuthenticatedRequest,
+    @Param({ schema: ticketParamsSchema }) params: { ticketId: string },
+    @Body({ schema: ticketResolutionRequestSchema })
+    body: TicketResolutionRequest,
+  ): Promise<Ticket> {
+    return this.tickets.updateResolution(
+      request.user,
+      params.ticketId,
+      body.action,
+    );
   }
 
   @Post('tickets/:ticketId/close')
