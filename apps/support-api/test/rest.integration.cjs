@@ -113,11 +113,111 @@ void test(
     await get('/api/me', customer.cookie).expect(200, { user: customer.user });
 
     const orderList = await get('/api/orders', customer.cookie).expect(200);
+    const customerOrders = orderList.body.items;
     assert.deepEqual(
-      orderList.body.items.map((order) => order.number),
-      [1042],
+      customerOrders.map((order) => order.number).sort((a, b) => a - b),
+      [1042, 1048],
     );
-    await get('/api/orders', otherCustomer.cookie).expect(200, { items: [] });
+    assert.ok(customerOrders[0].createdAt >= customerOrders[1].createdAt);
+    const otherOrderList = await get('/api/orders', otherCustomer.cookie).expect(
+      200,
+    );
+    assert.deepEqual(
+      otherOrderList.body.items.map((order) => order.number),
+      [1051],
+    );
+
+    await t.test('a customer without orders gets an empty list', async () => {
+      const account = 'no-orders-' + randomUUID();
+      const [emptyCustomer] = await db.query(
+        `INSERT INTO support.users (email, password_hash, role)
+         SELECT $1, password_hash, role FROM support.users WHERE id = $2
+         RETURNING id`,
+        [account + '@example.test', customer.user.id],
+      );
+      try {
+        const { cookie } = await login(account, 'customer');
+        await get('/api/orders', cookie).expect(200, { items: [] });
+      } finally {
+        await db.query('DELETE FROM support.users WHERE id = $1', [
+          emptyCustomer.id,
+        ]);
+      }
+    });
+
+    const demoOrders = () => db.query(
+      `SELECT o.number, o.customer_id, u.email, o.status, o.created_at::text AS created_at
+         FROM support.orders o JOIN support.users u ON u.id = o.customer_id
+        WHERE o.number IN (1042, 1048, 1051) ORDER BY o.number`,
+    );
+
+    await t.test('repeating the demo seed preserves order timestamps and statuses', async () => {
+      const initial = await demoOrders();
+      assert.deepEqual(
+        initial.map(({ number, email, status }) => [number, email, status]),
+        [
+          [1042, 'customer1@example.test', 'shipped'],
+          [1048, 'customer1@example.test', 'processing'],
+          [1051, 'customer2@example.test', 'delivered'],
+        ],
+      );
+      await db.query(
+        "UPDATE support.orders SET status = 'shipped' WHERE number = 1048",
+      );
+      try {
+        await seedDemo();
+        assert.deepEqual(
+          await demoOrders(),
+          initial.map((order) =>
+            order.number === 1048 ? { ...order, status: 'shipped' } : order,
+          ),
+        );
+      } finally {
+        await db.query(
+          "UPDATE support.orders SET status = 'processing' WHERE number = 1048",
+        );
+      }
+    });
+
+    await t.test('the demo seed rolls back when an order belongs to another customer', async () => {
+      const orders = await demoOrders();
+      const missing = orders.find((order) => order.number === 1048);
+      assert.ok(missing);
+      await db.transaction(async (manager) => {
+        await manager.query('DELETE FROM support.orders WHERE number = 1048');
+        await manager.query(
+          'UPDATE support.orders SET customer_id = $1 WHERE number = 1051',
+          [customer.user.id],
+        );
+      });
+      try {
+        const conflicted = await demoOrders();
+        await assert.rejects(
+          seedDemo(),
+          /Demo order 1051 is not owned by the demo customer/,
+        );
+        assert.deepEqual(await demoOrders(), conflicted);
+      } finally {
+        await db.transaction(async (manager) => {
+          await manager.query(
+            'UPDATE support.orders SET customer_id = $1 WHERE number = 1051',
+            [otherCustomer.user.id],
+          );
+          await manager.query(
+            `INSERT INTO support.orders (number, customer_id, status, created_at)
+             VALUES ($1, $2, $3, $4) ON CONFLICT (number) DO UPDATE
+             SET customer_id = EXCLUDED.customer_id, status = EXCLUDED.status,
+                 created_at = EXCLUDED.created_at`,
+            [
+              missing.number,
+              missing.customer_id,
+              missing.status,
+              missing.created_at,
+            ],
+          );
+        });
+      }
+    });
 
     const redis = app.get(RedisService).client;
     if (redis) {

@@ -18,6 +18,12 @@ const demoAccounts = [
   { email: 'agent2@example.test', role: 'agent', name: 'Demo Agent 2' },
 ] as const;
 
+const demoOrders = [
+  { number: 1042, email: 'customer1@example.test', status: 'shipped' },
+  { number: 1048, email: 'customer1@example.test', status: 'processing' },
+  { number: 1051, email: 'customer2@example.test', status: 'delivered' },
+] as const;
+
 export async function seedDemo(): Promise<void> {
   if (process.env.NODE_ENV === 'production' || process.env.DEMO_SEED !== '1') {
     throw new Error('Set DEMO_SEED=1 to enable demo data outside production');
@@ -58,20 +64,28 @@ export async function seedDemo(): Promise<void> {
            ('a1000000-0000-4000-8000-000000000003', 'Other')
          ON CONFLICT (id) DO NOTHING`,
       );
-      await manager.query(
-        `INSERT INTO support.orders (number, customer_id, status)
-         SELECT 1042, id, 'shipped' FROM support.users WHERE email = $1 AND role = 'customer'
-         ON CONFLICT (number) DO UPDATE SET status = 'shipped'
-         WHERE support.orders.customer_id = EXCLUDED.customer_id`,
-        [demoAccounts[0].email],
-      );
-      const orders = await manager.query<unknown[]>(
-        `SELECT 1 FROM support.orders o JOIN support.users u ON u.id = o.customer_id
-         WHERE o.number = 1042 AND u.email = $1`,
-        [demoAccounts[0].email],
-      );
-      if (orders.length === 0)
-        throw new Error('Demo order 1042 is not owned by the demo customer');
+
+      for (const { number, email, status } of demoOrders) {
+        const [inserted] = await manager.query<{ number: number }[]>(
+          `INSERT INTO support.orders (number, customer_id, status)
+           SELECT $1, id, $3 FROM support.users WHERE email = $2 AND role = 'customer'
+           ON CONFLICT (number) DO NOTHING
+           RETURNING number`,
+          [number, email, status],
+        );
+        if (inserted) continue;
+
+        const [owned] = await manager.query<unknown[]>(
+          `SELECT 1 FROM support.orders o JOIN support.users u ON u.id = o.customer_id
+           WHERE o.number = $1 AND u.email = $2 AND u.role = 'customer'
+           FOR SHARE OF o, u`,
+          [number, email],
+        );
+        if (!owned)
+          throw new Error(
+            `Demo order ${number} is not owned by the demo customer`,
+          );
+      }
     });
   } finally {
     await db.destroy();
