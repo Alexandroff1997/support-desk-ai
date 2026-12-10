@@ -1,4 +1,8 @@
-import type { DraftCitation, OrderToolResult } from '@support-desk/contracts';
+import {
+  orderToolResultSchema,
+  type DraftCitation,
+  type OrderToolResult,
+} from '@support-desk/contracts';
 import { z } from 'zod';
 
 export const embeddingDimensions = 256;
@@ -17,11 +21,15 @@ export interface PolicySource extends DraftCitation {
   text: string;
 }
 
-interface DraftInput {
+export interface AssistantTurnInput {
   question: string;
   ticket: { subject: string; description: string };
   history: { authorRole: 'customer' | 'agent'; text: string }[];
   sources: PolicySource[];
+  linkedOrderNumber: number | null;
+}
+
+interface DraftInput extends Omit<AssistantTurnInput, 'linkedOrderNumber'> {
   order: OrderToolResult | null;
 }
 
@@ -35,6 +43,86 @@ const draftOutputSchema = z.strictObject({
   text: z.string().trim().min(1).max(4000),
   citationIds: z.array(z.string().min(1).max(80)).max(3),
 });
+type DraftOutput = z.infer<typeof draftOutputSchema>;
+export type AssistantTurnDraft = DraftOutput & { needsHuman: boolean };
+
+const orderNumberSchema = z.int().min(1).max(2_147_483_647);
+const orderStatusArgumentsSchema = z.strictObject({
+  orderNumber: orderNumberSchema,
+});
+
+export interface OrderStatusTurn {
+  kind: 'toolCall';
+  call: {
+    id: string;
+    name: 'getOrderStatus';
+    arguments: z.infer<typeof orderStatusArgumentsSchema>;
+  };
+  assistantMessage: unknown;
+}
+
+export type AssistantTurn =
+  { kind: 'draft'; draft: AssistantTurnDraft } | OrderStatusTurn;
+
+export interface OrderStatusContinuation {
+  turn: OrderStatusTurn;
+  toolCallId: string;
+  result: OrderToolResult;
+}
+
+export interface AssistantTurnModel extends AssistantModel {
+  startTurn(input: AssistantTurnInput): Promise<AssistantTurn>;
+  finishTurn(
+    input: AssistantTurnInput,
+    continuation: OrderStatusContinuation,
+  ): Promise<AssistantTurnDraft>;
+}
+
+type OrderContext = Pick<AssistantTurnInput, 'question' | 'linkedOrderNumber'>;
+
+// Capture malformed numeric tokens too, so they cannot fall back to the linked order.
+const orderNumberToken =
+  /(?:[+\p{Pd}\u2212][\p{Zs}\t]*)?\p{Nd}+(?:[.,]\p{Nd}+)?(?:[\p{Zs}\t]+\p{Nd}+)*[\p{L}\p{Nd}_]*/u;
+const orderNumberPrefix =
+  /[№#]|(?<![\p{L}\d])(?:заказ(?:[ауеы]|ом|ов|ами?|ах)?|orders?)(?!\p{L})\s*(?:(?:номер|number)\s*)?[№#]?/u;
+const orderNumberSeparator = /[,/–—-]|(?:и|или|либо|and|or)\s+/u;
+const orderNumberMention = new RegExp(
+  String.raw`(?:${orderNumberPrefix.source})\s*(${orderNumberToken.source}(?:\s*(?:${orderNumberSeparator.source})\s*[№#]?\s*${orderNumberToken.source})*)`,
+  'giu',
+);
+
+function expectedOrderNumber({
+  question,
+  linkedOrderNumber,
+}: OrderContext): number | null {
+  const tokens = new RegExp(orderNumberToken.source, 'gu');
+  const explicit = new Set<number>();
+  for (const [, mention] of question.matchAll(orderNumberMention)) {
+    for (const [token] of mention.matchAll(tokens)) {
+      if (!/^\d+$/u.test(token)) return null;
+      explicit.add(Number(token));
+    }
+  }
+  if (explicit.size > 1) return null;
+
+  const [requested] = explicit;
+  const parsed = orderNumberSchema.safeParse(requested ?? linkedOrderNumber);
+  return parsed.success ? parsed.data : null;
+}
+
+export function validateOrderStatusArguments(
+  value: unknown,
+  context: OrderContext,
+) {
+  const parsed = orderStatusArgumentsSchema.safeParse(value);
+  if (
+    !parsed.success ||
+    parsed.data.orderNumber !== expectedOrderNumber(context)
+  ) {
+    throw new AssistantFailure('Invalid order tool arguments', false);
+  }
+  return parsed.data;
+}
 
 export function validateDraft(value: unknown, sources: PolicySource[]) {
   const parsed = draftOutputSchema.safeParse(value);
@@ -63,7 +151,21 @@ export function validateDraft(value: unknown, sources: PolicySource[]) {
   };
 }
 
-const returnQuestion = /возврат|вернуть|refund|return/iu;
+const returnQuestion = /возврат|верну(?:ть|т)|refund|return/iu;
+const shippingTimeQuestion =
+  /сколько[^?.!]*достав|(?:срок\p{L}*|время)\s+достав|\b(?:how long[^?.!]*(?:delivery|shipping|arriv|ship)|(?:delivery|shipping) time)/iu;
+const orderStatusQuestions = [
+  /(?:какой|подскажите|проверьте|уточните)\s+(?:текущий\s+)?статус|^\s*статус\s+(?:моего\s+)?(?:заказ|посылк)/iu,
+  /где\s+(?:сейчас\s+)?(?:мо[йяи]\s+)?(?:заказ|посылк|[№#])/iu,
+  /когда\s+(?:мне\s+)?(?:привезут|доставят|отправят)/iu,
+  new RegExp(
+    String.raw`(?:^|[?!.:,])\s*(?:(?:мо[йя]|наш[а]?)\s+)?(?:заказ|посылк)\p{L}*(?:\s*[№#]?\s*${orderNumberToken.source})?\s+` +
+      String.raw`(?:(?:уже|ещ[её])\s+)?(?:не\s+)?(?:отправлен[аоы]?|доставлен[аоы]?|в пути)(?!\p{L})`,
+    'iu',
+  ),
+  /\b(?:where (?:is|are)|where's) (?:my |the )?(?:orders?|parcels?|packages?|shipments?)\b|\b(?:order status|status of (?:my |the )?order)\b/iu,
+  /\b(?:has|was|is|when will)\b[^?.!]*\b(?:order|parcel|package|shipment)\b[^?.!]*\b(?:shipped|sent|delivered|dispatched|arrive|ship)\b/iu,
+];
 const topics: ReadonlyArray<[string, RegExp]> = [
   [
     'shipping',
@@ -82,7 +184,39 @@ const orderStatuses = {
   cancelled: 'отменён',
 };
 
-export class FixtureAssistantModel implements AssistantModel {
+function selectFixturePolicy(
+  question: string,
+  sources: PolicySource[],
+): PolicySource | undefined {
+  const returnSource = /деньг|средств|возмещ|refund/iu.test(question)
+    ? 'returns-refund'
+    : 'returns-window';
+  return (
+    (returnQuestion.test(question)
+      ? sources.find(({ sourceId }) => sourceId === returnSource)
+      : undefined) ?? sources[0]
+  );
+}
+
+function orderStatusText(order: OrderToolResult): string {
+  return 'status' in order
+    ? `Заказ №${order.orderNumber} ${orderStatuses[order.status]}.`
+    : 'Не удалось найти этот заказ среди ваших заказов.';
+}
+
+function fixtureDraft(
+  source: PolicySource | undefined,
+  ...text: string[]
+): DraftOutput {
+  return {
+    text:
+      [...text, source?.text].filter(Boolean).join('\n\n') ||
+      'Уточните, пожалуйста, детали обращения. Оператор проверит ваш вопрос.',
+    citationIds: source ? [source.sourceId] : [],
+  };
+}
+
+export class FixtureAssistantModel implements AssistantTurnModel {
   readonly embeddingModel = 'fixture-policy-v1';
 
   policyEmbedding(topic: string): number[] {
@@ -105,26 +239,90 @@ export class FixtureAssistantModel implements AssistantModel {
     );
   }
 
-  draft({ question, sources, order }: DraftInput): Promise<unknown> {
-    const returnSource = /деньг|средств|возмещ|refund/iu.test(question)
-      ? 'returns-refund'
-      : 'returns-window';
-    const source = (returnQuestion.test(question)
-      ? sources.find(({ sourceId }) => sourceId === returnSource)
-      : undefined) ?? sources[0];
-    const orderText =
-      order &&
-      ('status' in order
-        ? `Заказ №${order.orderNumber} ${orderStatuses[order.status]}.`
-        : 'Не удалось найти этот заказ среди ваших заказов.');
-    const parts = [orderText, source?.text].filter(Boolean);
+  draft({ question, sources, order }: DraftInput): Promise<DraftOutput> {
+    const source = selectFixturePolicy(question, sources);
+    return Promise.resolve(
+      fixtureDraft(source, order ? orderStatusText(order) : ''),
+    );
+  }
+
+  startTurn(input: AssistantTurnInput): Promise<AssistantTurn> {
+    const { question, sources } = input;
+    const asksShippingTime = shippingTimeQuestion.test(question);
+    const shippingPolicy = asksShippingTime
+      ? sources.find(({ sourceId }) => sourceId === 'shipping-times')
+      : undefined;
+    if (!orderStatusQuestions.some((pattern) => pattern.test(question))) {
+      const source = asksShippingTime
+        ? shippingPolicy
+        : selectFixturePolicy(question, sources);
+      return Promise.resolve({
+        kind: 'draft',
+        draft: { ...fixtureDraft(source), needsHuman: !source },
+      });
+    }
+
+    const orderNumber = expectedOrderNumber(input);
+    if (orderNumber === null) {
+      return Promise.resolve({
+        kind: 'draft',
+        draft: {
+          ...fixtureDraft(
+            shippingPolicy,
+            'Уточните, пожалуйста, номер заказа.',
+          ),
+          needsHuman: true,
+        },
+      });
+    }
+
+    const call = {
+      id: `fixture-order-status-${orderNumber}`,
+      name: 'getOrderStatus',
+      arguments: { orderNumber },
+    } as const;
     return Promise.resolve({
-      text:
-        parts.length > 0
-          ? parts.join('\n\n')
-          : 'Уточните, пожалуйста, детали обращения. Оператор проверит ваш вопрос.',
-      citationIds: source ? [source.sourceId] : [],
+      kind: 'toolCall',
+      call,
+      assistantMessage: { role: 'assistant', toolCalls: [call] },
     });
+  }
+
+  async finishTurn(
+    input: AssistantTurnInput,
+    continuation: OrderStatusContinuation,
+  ): Promise<AssistantTurnDraft> {
+    const { turn, toolCallId, result } = continuation;
+    if (toolCallId !== turn.call.id) {
+      throw new AssistantFailure('Mismatched order tool call ID', false);
+    }
+    const { orderNumber } = validateOrderStatusArguments(
+      turn.call.arguments,
+      input,
+    );
+    const parsed = orderToolResultSchema.safeParse(result);
+    if (
+      !parsed.success ||
+      ('orderNumber' in parsed.data && parsed.data.orderNumber !== orderNumber)
+    ) {
+      throw new AssistantFailure('Invalid order tool result', true);
+    }
+
+    const asksShippingTime = shippingTimeQuestion.test(input.question);
+    const source = asksShippingTime
+      ? input.sources.find(({ sourceId }) => sourceId === 'shipping-times')
+      : undefined;
+    const notFound = 'code' in parsed.data;
+    const missingShippingTime = asksShippingTime && !source;
+    return {
+      ...fixtureDraft(
+        source,
+        orderStatusText(parsed.data),
+        notFound ? 'Уточните, пожалуйста, номер заказа.' : '',
+        missingShippingTime ? 'Срок доставки оператор проверит отдельно.' : '',
+      ),
+      needsHuman: notFound || missingShippingTime,
+    };
   }
 }
 
