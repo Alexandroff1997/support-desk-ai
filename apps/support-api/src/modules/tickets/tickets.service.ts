@@ -110,6 +110,50 @@ export class TicketsService {
     const categoryId = request.categoryId ?? null;
     const orderNumber = request.orderNumber ?? null;
 
+    const values = [
+      user.id,
+      categoryId,
+      orderNumber,
+      request.subject,
+      request.description,
+    ];
+    if (request.clientRequestId) {
+      let rows: TicketRow[];
+      try {
+        rows = await dataSource.query<TicketRow[]>(
+          `INSERT INTO support.tickets AS existing
+             (customer_id, category_id, order_number, subject, description, client_request_id)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (customer_id, client_request_id)
+             WHERE client_request_id IS NOT NULL
+           DO UPDATE SET client_request_id = EXCLUDED.client_request_id
+             WHERE existing.category_id IS NOT DISTINCT FROM EXCLUDED.category_id
+               AND existing.order_number IS NOT DISTINCT FROM EXCLUDED.order_number
+               AND existing.subject IS NOT DISTINCT FROM EXCLUDED.subject
+               AND existing.description IS NOT DISTINCT FROM EXCLUDED.description
+           RETURNING ${ticketColumns}`,
+          [...values, request.clientRequestId],
+        );
+      } catch (error) {
+        if (
+          typeof error === 'object' &&
+          error !== null &&
+          'code' in error &&
+          error.code === '23503'
+        ) {
+          throw notFound();
+        }
+        throw error;
+      }
+      if (!rows.length) {
+        throw new ConflictException({
+          code: 'CONFLICT',
+          message: 'Client request ID was already used with different ticket data',
+        });
+      }
+      return toTicket(rows[0]);
+    }
+
     if (categoryId) {
       const rows = await dataSource.query<{ id: string }[]>(
         'SELECT id FROM support.categories WHERE id = $1',
@@ -131,7 +175,7 @@ export class TicketsService {
          (customer_id, category_id, order_number, subject, description)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING ${ticketColumns}`,
-      [user.id, categoryId, orderNumber, request.subject, request.description],
+      values,
     );
     return toTicket(rows[0]);
   }

@@ -16,7 +16,7 @@ export function ChatTimeline({ messages, onRetry }: {
         const key = messageKey(message);
         const outgoing = 'delivery' in message ? message : null;
         return (
-          <li key={key} data-message-id={key}>
+          <li key={key} data-message-id={key} tabIndex={outgoing?.delivery === 'failed' ? -1 : undefined}>
             <MessageBubble
               message={message}
               footer={outgoing && outgoing.delivery !== 'confirmed' && (

@@ -92,6 +92,20 @@ test('validates ticket payloads, trims create input, and rejects invalid statuse
     description: '  More info  ',
   });
   assert.deepEqual(created, { subject: 'Help', description: 'More info' });
+  const identifiedCreate = contracts.createTicketRequestSchema.parse({
+    subject: 'Help',
+    description: 'More info',
+    clientRequestId: fixtures.ticketSummary.id,
+  });
+  assert.equal(identifiedCreate.clientRequestId, fixtures.ticketSummary.id);
+  assert.equal(
+    valid(contracts.createTicketRequestSchema, {
+      subject: 'Help',
+      description: 'More info',
+      clientRequestId: 'not-a-uuid',
+    }),
+    false,
+  );
   assert.equal(
     valid(contracts.createTicketRequestSchema, {
       subject: 'Okay',

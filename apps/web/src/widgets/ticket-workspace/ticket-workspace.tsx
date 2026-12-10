@@ -15,28 +15,23 @@ type NavigationLink = { href: string; label: string };
 
 type TicketWorkspaceProps = {
   ticket: Ticket;
-  orderDetails: string[];
   messages: readonly Message[];
   outgoingMessages?: readonly OutgoingMessage[];
   onRetry?: (message: OutgoingMessage) => void;
   earlierMessages?: ReactNode;
   ticketList: ReactNode;
   listLink: NavigationLink;
-  roleLink?: NavigationLink;
   theme: Theme;
   newTicketHref?: string;
-  sessionAction?: ReactNode;
+  sessionAction: ReactNode;
   actions?: ReactNode;
-  managed?: boolean;
-  composer?: MessageComposerProps;
-  draft?: { text: string; source?: string } | null;
+  composer: MessageComposerProps;
 };
 
 export function TicketWorkspace({
-  ticket, messages, ticketList, listLink, roleLink, orderDetails, draft, theme,
-  newTicketHref, sessionAction, actions, managed, composer, earlierMessages, outgoingMessages = [], onRetry,
+  ticket, messages, ticketList, listLink, theme,
+  newTicketHref, sessionAction, actions, composer, earlierMessages, outgoingMessages = [], onRetry,
 }: TicketWorkspaceProps) {
-  const metadata = ticket.orderNumber === null ? [] : [`Заказ №${ticket.orderNumber}`, ...orderDetails];
   const timeline = [...messages, ...outgoingMessages];
   const first = timeline.at(0);
   const last = timeline.at(-1);
@@ -44,7 +39,7 @@ export function TicketWorkspace({
   return (
     <WorkspaceView key={ticket.id}>
       <WorkspaceNavigation
-        theme={theme} listLink={listLink} roleLink={roleLink} ticketList={ticketList}
+        theme={theme} listLink={listLink} ticketList={ticketList}
         newTicketHref={newTicketHref} sessionAction={sessionAction}
         ticketDetails={<ViewButton view="ticket">Заявка</ViewButton>}
       />
@@ -58,21 +53,19 @@ export function TicketWorkspace({
             <Link href={listLink.href} aria-label="К списку диалогов"><Icon name="arrowLeft" /></Link>
             <h1 id="ticket-subject">{ticket.subject}</h1>
           </div>
-          {metadata.length > 0 && <p className="order-summary">{metadata.join('  ·  ')}</p>}
-          {managed && (
-            <div className="mt-2 flex flex-wrap items-center gap-2">
-              <TicketStatus status={ticket.status} />
-            </div>
-          )}
+          {ticket.orderNumber !== null && <p className="order-summary">Заказ №{ticket.orderNumber}</p>}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <TicketStatus status={ticket.status} />
+          </div>
         </header>
-        <div className="conversation workspace-pattern">
+        <div className="conversation workspace-pattern" tabIndex={-1}>
           <ChatScrollRegion firstId={first && messageKey(first)} lastId={last && messageKey(last)}>
             {earlierMessages}
             <ChatTimeline messages={timeline} onRetry={onRetry} />
           </ChatScrollRegion>
-          <MessageComposer draft={draft} {...composer} />
+          <MessageComposer {...composer} />
         </div>
-        <section className="ticket-details" aria-label="Детали заявки">
+        <section className="ticket-details" aria-label="Детали заявки" tabIndex={-1}>
           <h2>Детали заявки</h2>
           <TicketStatus status={ticket.status} />
           <p>{ticket.description}</p>

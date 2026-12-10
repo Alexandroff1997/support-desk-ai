@@ -10,8 +10,8 @@ async function signIn(page: Page, email: string) {
   await page.getByRole('button', { name: 'Войти' }).click();
 }
 
-async function loginAsCustomer(page: Page) {
-  await signIn(page, 'customer1@example.test');
+async function loginAsCustomer(page: Page, account = 'customer1@example.test') {
+  await signIn(page, account);
   await expect(page).toHaveURL(/\/tickets$/);
   await expect(page.getByRole('heading', { name: 'Мои заявки' })).toBeVisible();
 }
@@ -54,6 +54,36 @@ test('customer login uses a real HttpOnly API session and guards SSR routes', as
   expect(loginHtml.headers().location).toMatch(/\/tickets$/);
 });
 
+async function createSessionTicket(page: Page, scenario: string) {
+  const subject = `Session test: ${scenario}`;
+  const response = await page.request.post('/api/tickets', {
+    headers: { Origin: new URL(page.url()).origin },
+    data: { subject, description: 'Ticket created for the session test.' },
+  });
+  expect(response.status()).toBe(201);
+  const { id } = await response.json();
+  return { href: `/tickets/${id}`, subject };
+}
+
+test('guest login resumes the local ticket URL including its query', async ({ page }) => {
+  const account = 'customer2@example.test';
+  await loginAsCustomer(page, account);
+  const ticket = await createSessionTicket(page, 'direct link');
+  await page.getByRole('button', { name: 'Выйти' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+
+  const returnTo = `${ticket.href}?probe=resume`;
+  await page.goto(returnTo);
+  const currentUrl = new URL(page.url());
+  expect(currentUrl.pathname).toBe('/login');
+  expect(currentUrl.searchParams.get('returnTo')).toBe(returnTo);
+  await page.getByLabel('Электронная почта').fill(account);
+  await page.getByLabel('Пароль').fill(demoPassword);
+  await page.getByRole('button', { name: 'Войти' }).click();
+  await expect(page).toHaveURL((url) => url.pathname + url.search === returnTo);
+  await expect(page.getByRole('heading', { name: ticket.subject })).toBeVisible();
+});
+
 test('operator login opens the queue', async ({ page }, testInfo) => {
   await signIn(page, 'agent1@example.test');
   await expect(page).toHaveURL(/\/desk$/);
@@ -73,6 +103,9 @@ test('customer is redirected from the operator desk to their tickets', async ({ 
 
 test('revoked server session is detected on focus and sends the user to login', async ({ page, context, playwright, baseURL }) => {
   await loginAsCustomer(page);
+  const ticket = await createSessionTicket(page, 'revoked session');
+  const returnTo = `${ticket.href}?probe=expired`;
+  await page.goto(returnTo);
   const sessionCookie = (await context.cookies(baseURL)).find(({ name }) => name === 'sid');
   expect(sessionCookie?.value).toBeTruthy();
 
@@ -90,8 +123,13 @@ test('revoked server session is detected on focus and sends the user to login', 
   }
 
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page).toHaveURL(/\/login\?reason=expired$/);
+  await expect(page).toHaveURL(/\/login\?reason=expired&returnTo=%2Ftickets%2F[0-9a-f-]{36}%3Fprobe%3Dexpired$/i);
   await expect(page.getByText('Сессия завершилась. Войдите снова.')).toBeVisible();
+  await page.getByLabel('Электронная почта').fill('customer1@example.test');
+  await page.getByLabel('Пароль').fill(demoPassword);
+  await page.getByRole('button', { name: 'Войти' }).click();
+  await expect(page).toHaveURL((url) => url.pathname + url.search === returnTo);
+  await expect(page.getByRole('heading', { name: ticket.subject })).toBeVisible();
 });
 
 test('logout revokes only its browser session', async ({ browser, baseURL }) => {
@@ -103,7 +141,9 @@ test('logout revokes only its browser session', async ({ browser, baseURL }) => 
   try {
     const anonymousPage = await secondPage.request.get('/desk', { maxRedirects: 0 });
     expect(anonymousPage.status()).toBe(307);
-    expect(anonymousPage.headers().location).toMatch(/\/login$/);
+    const loginLocation = new URL(anonymousPage.headers().location!, baseURL);
+    expect(loginLocation.pathname).toBe('/login');
+    expect(loginLocation.searchParams.get('returnTo')).toBe('/desk');
     const anonymousMe = await secondPage.request.get(`${apiOrigin}/api/me`);
     expect(anonymousMe.status()).toBe(401);
 

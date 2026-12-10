@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it } from 'vitest';
+import { demoMessages } from '../fixtures/ticket-data';
 import { ChatTimeline } from '../../src/features/chat/ui/chat-timeline';
 
 it('shows an empty state in place of the conversation when there are no messages', () => {
@@ -9,8 +10,7 @@ it('shows an empty state in place of the conversation when there are no messages
   expect(screen.queryByRole('list')).not.toBeInTheDocument();
 });
 
-it('identifies each author by role and keeps the order of role and time on each side', async () => {
-  const { demoMessages } = await import('../../src/app/demo-ticket');
+it('identifies each author by role and keeps the order of role and time on each side', () => {
   render(<ChatTimeline messages={demoMessages} />);
   const [customer, operator] = screen.getAllByRole('article');
   expect(customer.textContent).toMatch(/^Клиент\d\d:\d\d/);

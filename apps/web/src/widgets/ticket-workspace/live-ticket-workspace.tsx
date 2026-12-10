@@ -2,11 +2,12 @@
 
 import type { MessageHistoryResponse, Ticket, User } from '@support-desk/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { claimTicket, closeTicket, getTicket, sendTicketMessage } from '../../entities/ticket/api/tickets';
 import { ticketKeys } from '../../entities/ticket/model/ticket-keys';
 import { useTicketList } from '../../entities/ticket/model/use-ticket-list';
-import type { OutgoingMessage } from '../../features/chat/model/message-history';
+import { useTicketDraft } from '../../entities/ticket/model/use-ticket-draft';
+import { messageKey, type OutgoingMessage } from '../../features/chat/model/message-history';
 import { useTicketHistory } from '../../features/chat/model/use-ticket-history';
 import { SignOutButton } from '../../features/sign-out/ui/sign-out-button';
 import type { Theme } from '../../features/theme/model/theme-cookie';
@@ -32,14 +33,31 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
     initialData: initialTicket,
     refetchInterval: 15_000,
   });
-  const history = useTicketHistory(id, initialHistory);
+  const history = useTicketHistory(id, initialHistory, user);
   const inFlight = useRef(new Set<string>());
+  const [lastAttempt, setLastAttempt] = useState<string>();
+  const [lastAccepted, setLastAccepted] = useState<string>();
   const recent = useTicketList('mine');
   const recentTickets = recent.data?.pages[0]?.items ?? [];
   const operator = user.role === 'agent';
   const assignedHere = ticket.assigneeId === user.id;
   const readOnlyReason = ticket.status === 'closed' ? 'Заявка закрыта.'
     : operator && !assignedHere ? 'Сообщения может отправлять назначенный оператор.' : undefined;
+  const lastMessage = history.messages.at(-1);
+  const draft = useTicketDraft(id, operator && !readOnlyReason && lastMessage?.authorRole === 'customer'
+    ? lastMessage.id
+    : undefined);
+  const failedMessage = history.outgoingMessages.findLast(({ delivery }) => delivery === 'failed');
+  const lastOutgoing = history.outgoingMessages.find(({ clientMessageId }) => clientMessageId === lastAttempt);
+  const lastAttemptConfirmed = lastAttempt !== undefined && (
+    lastAccepted === lastAttempt || lastOutgoing?.delivery === 'confirmed' ||
+    history.messages.some(({ authorId, clientMessageId }) => authorId === user.id && clientMessageId === lastAttempt)
+  );
+  const deliveryNotice = failedMessage ? failedMessage.storageUnavailable
+    ? 'Неотправленное сообщение доступно до обновления. Скопируйте его, чтобы сохранить текст.'
+    : 'Есть неотправленное сообщение.'
+    : lastOutgoing?.delivery === 'pending' ? 'Отправляем сообщение…'
+      : lastAttemptConfirmed ? 'Сообщение отправлено.' : undefined;
 
   const update = useMutation({
     mutationFn: (action: 'claim' | 'close') => action === 'claim' ? claimTicket(id) : closeTicket(id),
@@ -49,11 +67,12 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
       void queryClient.invalidateQueries({ queryKey: ticketKeys.list('mine') });
       void queryClient.invalidateQueries({ queryKey: ticketKeys.list('queue') });
     },
-    onError(error) {
-      if (error instanceof ApiError && [403, 409].includes(error.status)) {
-        void queryClient.invalidateQueries({ queryKey: detailKey });
-        void queryClient.invalidateQueries({ queryKey: ticketKeys.list('queue') });
-      }
+    async onError() {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: detailKey }),
+        queryClient.invalidateQueries({ queryKey: ticketKeys.list('mine') }),
+        queryClient.invalidateQueries({ queryKey: ticketKeys.list('queue') }),
+      ]);
     },
   });
 
@@ -61,7 +80,8 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
     inFlight.current.add(clientMessageId);
     try {
       const message = await sendTicketMessage(id, { text, clientMessageId });
-      history.dispatch({ type: 'received', messages: [message] });
+      history.receiveMessages([message]);
+      setLastAccepted(clientMessageId);
     } catch (error) {
       const blocked = error instanceof ApiError && [403, 409].includes(error.status);
       if (blocked) await queryClient.invalidateQueries({ queryKey: detailKey });
@@ -72,8 +92,8 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
     }
   }
 
-  async function send(text: string): Promise<'blocked' | void> {
-    if (readOnlyReason) return 'blocked';
+  async function send(text: string): Promise<'blocked' | 'blocked-volatile' | void> {
+    if (readOnlyReason) return 'blocked-volatile';
     const message: OutgoingMessage = {
       authorId: user.id,
       authorRole: user.role,
@@ -82,16 +102,30 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
       createdAt: new Date().toISOString(),
       delivery: 'pending',
     };
-    history.dispatch({ type: 'sendStarted', message });
-    return transmit(message);
+    const stored = history.rememberOutgoing(message);
+    setLastAttempt(message.clientMessageId);
+    history.dispatch({ type: 'sendStarted', message: stored ? message : { ...message, storageUnavailable: true } });
+    const result = await transmit(message);
+    return result === 'blocked' && !stored ? 'blocked-volatile' : result;
   }
 
   function retry(message: OutgoingMessage) {
     if (readOnlyReason || inFlight.current.has(message.clientMessageId)) return;
+    setLastAttempt(message.clientMessageId);
     history.dispatch({ type: 'sendRetried', clientMessageId: message.clientMessageId });
     void transmit(message);
   }
 
+  function showFailedMessage() {
+    if (!failedMessage) return;
+    const element = document.querySelector<HTMLElement>(`[data-message-id="${CSS.escape(messageKey(failedMessage))}"]`);
+    element?.scrollIntoView({ block: 'nearest' });
+    element?.focus({ preventScroll: true });
+  }
+
+  const changeFailed = update.isError && (
+    update.variables === 'claim' ? !assignedHere : ticket.status !== 'closed'
+  );
   const actions = operator ? (
     <>
       {ticket.status === 'open' && ticket.assigneeId === null && (
@@ -100,7 +134,7 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
       {ticket.status !== 'closed' && assignedHere && (
         <Button variant="secondary" disabled={update.isPending} onClick={() => update.mutate('close')}>Закрыть заявку</Button>
       )}
-      {update.isError && (
+      {changeFailed && (
         <p role="alert" className="text-sm text-error">
           {update.variables === 'claim' && update.error instanceof ApiError && update.error.status === 409
             ? 'Заявку уже взял другой оператор.' : 'Не удалось изменить заявку. Попробуйте ещё раз.'}
@@ -124,10 +158,14 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
           {history.olderStatus === 'error' && <p role="alert" className="app-panel px-4 py-2 text-sm text-error">Не удалось загрузить ранние сообщения.</p>}
         </div>
       )}
-      orderDetails={[]}
-      managed
       actions={actions}
-      composer={{ onSend: send, readOnlyReason }}
+      composer={{
+        ...draft,
+        onSend: send,
+        readOnlyReason,
+        deliveryNotice,
+        onShowFailed: failedMessage ? showFailedMessage : undefined,
+      }}
       sessionAction={<SignOutButton />}
       newTicketHref={operator ? undefined : '/tickets/new'}
       ticketList={<TicketList tickets={recentTickets} activeTicketId={id} ticketHref={(item) => `/tickets/${item.id}`} />}

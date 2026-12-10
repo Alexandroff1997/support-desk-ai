@@ -4,7 +4,7 @@ import { loginPath, logoutPath, mePath } from '../../../entities/session/api/end
 import { apiRequestSignal } from '../../../shared/api/request';
 import { internalApiUrl, sessionCookieHeader } from '../../../shared/api/server-client';
 
-const ticketPath = /^\/api\/tickets\/[\da-f-]{36}(?:\/(claim|close|messages))?$/i;
+const ticketPath = /^\/api\/tickets\/[\da-f-]{36}(?:\/(claim|close|messages|draft))?$/i;
 
 async function forwardApiRequest(request: NextRequest): Promise<Response> {
   const pathname = request.nextUrl.pathname;
@@ -14,9 +14,11 @@ async function forwardApiRequest(request: NextRequest): Promise<Response> {
   const action = ticket?.[1];
   const ticketGet = request.method === 'GET' && (
     ['/api/categories', '/api/tickets/mine', '/api/tickets/queue'].includes(pathname) ||
-    (ticket !== null && (action === undefined || action === 'messages'))
+    (ticket !== null && (action === undefined || action === 'messages' || action === 'draft'))
   );
-  const ticketPost = request.method === 'POST' && (pathname === '/api/tickets' || action !== undefined);
+  const ticketPost = request.method === 'POST' && (
+    pathname === '/api/tickets' || action === 'claim' || action === 'close' || action === 'messages'
+  );
   if (!(isLogin || isLogout || ticketGet || ticketPost || (request.method === 'GET' && pathname === mePath))) {
     return Response.json({ code: 'NOT_FOUND', message: 'Not found' }, { status: 404 });
   }

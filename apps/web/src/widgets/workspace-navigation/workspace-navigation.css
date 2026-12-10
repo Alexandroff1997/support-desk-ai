@@ -18,7 +18,6 @@
 .workspace-rail > :first-child { margin-bottom: 10px; }
 .workspace-rail > :is(:hover, [aria-current]), .workspace-new-dialog { background: var(--support-rail-selection); }
 .workspace-rail svg, .workspace-mobile-header button svg { width: 28px; height: 28px; }
-.workspace-rail :disabled, .workspace-new-dialog:disabled { cursor: not-allowed; }
 
 .workspace-sidebar {
   display: flex;

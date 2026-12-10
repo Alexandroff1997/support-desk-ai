@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 import { sessionExpiredEvent } from '../../../shared/api/browser-client';
 import { getMe } from '../api/get-me';
 import { SocketProvider } from './socket-provider';
+import { safeReturnTo } from './safe-return-to';
 
 export function SessionBoundary({ userId, children }: { userId: string; children: ReactNode }) {
   const [queryClient] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
@@ -30,7 +31,10 @@ export function SessionBoundary({ userId, children }: { userId: string; children
 
     function expire() {
       queryClient.clear();
-      window.location.replace('/login?reason=expired');
+      const returnTo = safeReturnTo(`${window.location.pathname}${window.location.search}`);
+      const params = new URLSearchParams({ reason: 'expired' });
+      if (returnTo) params.set('returnTo', returnTo);
+      window.location.replace(`/login?${params.toString()}`);
     }
 
     window.addEventListener(sessionExpiredEvent, expire);

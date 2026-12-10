@@ -58,6 +58,10 @@ export class TicketsController {
     description: 'Referenced category or order was not found',
     standardSchema: apiErrorSchema,
   })
+  @ApiConflictResponse({
+    description: 'Client request ID was already used with different ticket data',
+    standardSchema: apiErrorSchema,
+  })
   @ApiForbiddenResponse({
     description: 'Customer role required',
     standardSchema: apiErrorSchema,

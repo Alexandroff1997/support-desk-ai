@@ -17,7 +17,7 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 | `GET /api/me` | — | `200` `{ user }` |
 | `GET /api/categories` | — | `200` `{ items: [{ id, name }] }` |
 | `GET /api/orders` | — | `200` `{ items: [{ number, createdAt }] }` |
-| `POST /api/tickets` | JSON `{ subject, description, categoryId?, orderNumber? }` | `201` `Ticket` |
+| `POST /api/tickets` | JSON `{ subject, description, categoryId?, orderNumber?, clientRequestId? }` | `201` `Ticket` |
 | `GET /api/tickets`, `GET /api/tickets/mine`, `GET /api/tickets/queue` | Query `status?`, `cursor?`, `limit?` | `200` `{ items: TicketSummary[], nextCursor: UUID \| null }` |
 | `GET /api/tickets/:ticketId` | — | `200` `Ticket` |
 | `POST /api/tickets/:ticketId/claim` | — | `200` `Ticket` в статусе `in_progress` |
@@ -28,6 +28,8 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 | `GET /api/tickets/:ticketId/presence` | Сессия с доступом к заявке | `200` `{ agentId: UUID \| null, online: boolean \| null }` |
 
 `loginRequestSchema` требует email длиной до 254 символов и пароль длиной 1–128 символов. Пробелы в пароле сохраняются. Тема заявки состоит из 1–160 символов. Описание заявки, текст сообщения и текст черновика состоят из 1–4000 символов. При создании заявки или сообщения пробелы по краям этих полей удаляются перед проверкой длины. Пользователь содержит UUID `id`, `email`, роль `customer` или `agent` и `displayName` длиной 1–120 либо `null`.
+
+`clientRequestId` при создании заявки — необязательный UUID намерения клиента. Повтор с тем же UUID и теми же полями возвращает исходную заявку. Если поля изменились, сервер возвращает `409 CONFLICT`. Запрос без UUID создаёт отдельную заявку.
 
 У тикета есть UUID `id`, `customerId`, поля `assigneeId` и `categoryId` формата UUID или `null`, целый `orderNumber` или `null`, тема, статус `open`, `in_progress`, `resolved` или `closed`, а также UTC-времена `createdAt` и `updatedAt`. Полный тикет также содержит `description`. Сообщение содержит UUID `id`, `ticketId`, `authorId`, `clientMessageId`, роль автора, номер `seq`, `text` и `createdAt`. Черновик содержит UUID `id`, `ticketId`, `sourceMessageId`, `text` и `createdAt`.
 
