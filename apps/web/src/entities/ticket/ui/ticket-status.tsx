@@ -4,7 +4,7 @@ import './ticket-status.css';
 const statusLabels: Record<Ticket['status'], string> = {
   open: 'Открыта',
   in_progress: 'В работе',
-  resolved: 'Решена',
+  resolved: 'Ответ дан',
   closed: 'Закрыта',
 };
 

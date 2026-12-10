@@ -10,7 +10,6 @@ it('shows one unambiguous list destination and does not mark it current on a tic
     ticketList={<div />}
     listLink={{ href: '/tickets', label: 'Мои заявки' }}
     theme="light"
-    ticketDetails={<button>Заявка</button>}
     sessionAction={<button>Выйти</button>}
   />, { wrapper: SnowProvider });
 
@@ -24,7 +23,6 @@ it('links both brands to the home route and keeps the assigned list as its own d
     ticketList={<div />}
     listLink={{ href: '/desk?scope=mine', label: 'Назначенные мне' }}
     theme="light"
-    ticketDetails={<button>Заявка</button>}
     sessionAction={<button>Выйти</button>}
   />, { wrapper: SnowProvider });
 

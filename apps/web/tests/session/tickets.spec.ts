@@ -95,11 +95,10 @@ test('customer tickets stay private and only one operator can claim and close a 
 
     const operatorComposer = winner.getByRole('textbox', { name: 'Сообщение' });
     await operatorComposer.fill('Несохранённый ответ оператора');
-    await winner.getByRole('group', { name: 'Представление диалога' }).getByRole('button', { name: 'Заявка' }).click();
     const details = winner.getByRole('region', { name: 'Детали заявки' });
     await expect(details).toBeVisible();
     await details.getByRole('button', { name: 'Закрыть заявку' }).click();
-    await winner.getByRole('group', { name: 'Представление диалога' }).getByRole('button', { name: 'Диалог' }).click();
+    await winner.getByRole('dialog', { name: 'Закрыть заявку?' }).getByRole('button', { name: 'Всё равно закрыть' }).click();
     await expect(operatorComposer).toBeDisabled();
     await expect(operatorComposer).toHaveValue('Несохранённый ответ оператора');
     await expect(winner.getByText('Заявка закрыта.', { exact: true })).toBeVisible();
@@ -110,6 +109,61 @@ test('customer tickets stay private and only one operator can claim and close a 
   } finally {
     releasePost?.();
     await Promise.all(contexts.map((context) => context.close()));
+  }
+});
+
+test('both open conversations reflect resolution changes without a reload', async ({ page: customer, browser, baseURL }) => {
+  const agent = await browser.newPage({ baseURL });
+  try {
+    await signIn(customer, 'customer1@example.test');
+    await signIn(agent, 'agent1@example.test');
+    await expect(customer).toHaveURL(/\/tickets$/);
+    await expect(agent).toHaveURL(/\/desk$/);
+    const headers = { Origin: baseURL! };
+    const created = await customer.request.post('/api/tickets', {
+      headers,
+      data: { subject: 'Проверка статуса ответа', description: 'Клиент проверяет результат работы.' },
+    });
+    expect(created.status()).toBe(201);
+    const { id } = await created.json();
+    expect((await agent.request.post(`/api/tickets/${id}/claim`, { headers })).ok()).toBe(true);
+
+    await Promise.all([agent.goto(`/tickets/${id}`), customer.goto(`/tickets/${id}`)]);
+    await expect(customer.locator('.chat-heading').getByText('В работе', { exact: true })).toBeVisible();
+    await agent.getByRole('textbox', { name: 'Сообщение' }).fill('Ответ оператора');
+    await agent.getByRole('button', { name: 'Отправить сообщение' }).click();
+    await expect(agent.getByText('Ответ оператора', { exact: true })).toBeVisible();
+    await expect(agent.locator('.chat-heading').getByText('В работе', { exact: true })).toBeVisible();
+    const answer = agent.getByRole('region', { name: 'Детали заявки' })
+      .getByRole('button', { name: 'Отметить, что ответ дан' });
+    await answer.click();
+    await expect(agent.locator('.chat-heading').getByText('Ответ дан', { exact: true })).toBeVisible();
+
+    await agent.getByRole('button', { name: 'Закрыть заявку', exact: true }).click();
+    const confirmation = agent.getByRole('dialog', { name: 'Закрыть заявку?' });
+    await expect(confirmation).toContainText('Клиент ещё не подтвердил');
+    await confirmation.getByRole('button', { name: 'Отмена' }).click();
+
+    await expect(customer.locator('.chat-heading').getByText('Ответ дан', { exact: true })).toBeVisible();
+    const prompt = customer.getByRole('group', { name: 'Ваша проблема решена?' });
+    await expect(prompt.getByText('На ответ даётся 2 минуты. Без ответа заявка закроется автоматически.')).toBeVisible();
+    await expect(agent.getByRole('group', { name: 'Ваша проблема решена?' })).toHaveCount(0);
+    await prompt.getByRole('button', { name: 'Нет, нужна помощь' }).click();
+    await expect(prompt).toBeHidden();
+    await expect(customer.locator('.chat-heading').getByText('В работе', { exact: true })).toBeVisible();
+
+    await expect(agent.locator('.chat-heading').getByText('В работе', { exact: true })).toBeVisible();
+    await answer.click();
+    await expect(agent.locator('.chat-heading').getByText('Ответ дан', { exact: true })).toBeVisible();
+    await expect(customer.locator('.chat-heading').getByText('Ответ дан', { exact: true })).toBeVisible();
+    await prompt.getByRole('button', { name: 'Да, решена' }).click();
+    await expect(prompt).toBeHidden();
+    await expect(customer.locator('.chat-heading').getByText('Закрыта', { exact: true })).toBeVisible();
+    await expect(customer.getByRole('textbox', { name: 'Сообщение' })).toBeDisabled();
+    await expect(agent.locator('.chat-heading').getByText('Закрыта', { exact: true })).toBeVisible();
+    await expect(agent.getByRole('textbox', { name: 'Сообщение' })).toBeDisabled();
+  } finally {
+    await agent.close();
   }
 });
 

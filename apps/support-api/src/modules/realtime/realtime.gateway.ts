@@ -20,6 +20,7 @@ import {
   ticketSubscriptionSchema,
   type Draft,
   type Message,
+  type SocketTicketStatusChanged,
   type TicketSubscriptionAck,
 } from '@support-desk/contracts';
 import type { Server, Socket } from 'socket.io';
@@ -35,6 +36,7 @@ type ClientEvents = {
   ) => void;
 };
 type ServerEvents = {
+  [socketEvents.ticketStatusChanged]: (event: SocketTicketStatusChanged) => void;
   [socketEvents.messageCreated]: (message: Message) => void;
   [socketEvents.draftUpdated]: (draft: Draft) => void;
 };
@@ -71,6 +73,7 @@ export class RealtimeGateway
   private readonly logger = new Logger(RealtimeGateway.name);
   private server?: RealtimeServer;
   private unsubscribe?: () => void;
+  private unsubscribeTicketStatus?: () => void;
 
   constructor(
     private readonly auth: AuthService,
@@ -99,6 +102,9 @@ export class RealtimeGateway
         },
       );
     });
+    this.unsubscribeTicketStatus = this.tickets.onStatusChanged((ticketId) =>
+      server.to(ticketRoom(ticketId)).emit(socketEvents.ticketStatusChanged, { ticketId }),
+    );
     this.unsubscribe = this.auth.onSessionRevoked((id) =>
       server.in(sessionRoom(id)).disconnectSockets(true),
     );
@@ -204,6 +210,7 @@ export class RealtimeGateway
 
   onModuleDestroy(): void {
     this.unsubscribe?.();
+    this.unsubscribeTicketStatus?.();
     this.server?.disconnectSockets(true);
   }
 }

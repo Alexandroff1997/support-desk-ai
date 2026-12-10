@@ -1,5 +1,5 @@
 import { setTheme } from '../helpers/set-theme';
-import { demoDraft, demoMessages } from '../fixtures/ticket-data';
+import { demoDraft, demoMessages, demoTickets } from '../fixtures/ticket-data';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 
@@ -30,12 +30,13 @@ for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1920]) {
     await expect(page.getByRole('article')).toHaveCount(3);
     await expect(page.getByRole('textbox', { name: 'Сообщение' })).toBeInViewport({ ratio: 1 });
     await expect(page.getByRole('button', { name: 'Отправить сообщение' })).toBeInViewport({ ratio: 1 });
-    const switcher = page.getByRole('group', { name: 'Представление диалога' });
+    const card = page.getByRole('region', { name: 'Детали заявки' });
+    await expect(card.getByRole('button', { name: 'Отметить, что ответ дан' })).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Закрыть заявку' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Представление диалога' })).toHaveCount(0);
     if (width < 832) {
-      await expect(switcher).toBeHidden();
       await expect(page.getByRole('button', { name: 'ИИ-черновик' })).toHaveAttribute('aria-expanded', 'false');
     } else {
-      await expect(switcher).toBeVisible();
       await expect(page.getByRole('link', { name: emptyTicketSubject })).toBeVisible();
     }
     await expectNoOverflow(page);
@@ -69,12 +70,16 @@ test('ticket details preserve the reply, selecting a different conversation rese
   await page.getByRole('button', { name: 'Заменить ответ' }).click();
   await expect(field).toBeFocused();
   await expect(field).toHaveValue(suggestion);
-  const switcher = page.getByRole('group', { name: 'Представление диалога' });
-  await switcher.getByRole('button', { name: 'Заявка' }).click();
-  await expect(page.getByRole('heading', { name: 'Описание', exact: true })).toBeVisible();
-  await expect(page.getByText('В работе', { exact: true })).toHaveCount(1);
-  await expect(page.locator('.chat-heading').getByText('В работе', { exact: true })).toBeVisible();
-  await switcher.getByRole('button', { name: 'Диалог' }).click();
+  const card = page.getByRole('region', { name: 'Детали заявки' });
+  const description = card.getByText('Описание', { exact: true });
+  const history = page.getByRole('region', { name: 'История переписки' });
+  await expect(card.getByRole('button', { name: 'Закрыть заявку' })).toBeVisible();
+  await expect(card.getByText('В работе', { exact: true })).toBeVisible();
+  await description.click();
+  await expect(card.getByText(demoTickets[0].description, { exact: true })).toBeVisible();
+  await expect(history).toBeVisible();
+  await expect(field).toBeVisible();
+  await description.click();
   await expect(field).toHaveValue(suggestion);
   await page.getByRole('link', { name: emptyTicketSubject }).click();
   await expect(page.getByRole('heading', { name: 'Сообщений пока нет' })).toBeVisible();
@@ -91,16 +96,15 @@ test('mobile menu, conversation list and assistant work from a direct link', asy
   await menu.click();
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
-  await menu.click();
-  await page.getByRole('button', { name: 'Заявка', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Описание', exact: true })).toBeVisible();
-  await expect(page.getByText('В работе', { exact: true })).toHaveCount(1);
-  await expect(page.getByRole('dialog', { name: 'Меню' })).toBeHidden();
-  await page.getByRole('button', { name: 'Вернуться в диалог' }).click();
-  const history = page.getByRole('region', { name: 'История переписки' });
-  await expect(page.locator('.conversation')).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(history).toBeFocused();
+  const card = page.getByRole('region', { name: 'Детали заявки' });
+  const description = card.getByText('Описание', { exact: true });
+  await description.focus();
+  await page.keyboard.press('Enter');
+  await expect(card.getByText(demoTickets[0].description, { exact: true })).toBeVisible();
+  await expect(card.getByText('В работе', { exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'История переписки' })).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(card.getByText(demoTickets[0].description, { exact: true })).toBeHidden();
   const toggle = page.getByRole('button', { name: 'ИИ-черновик' });
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'true');

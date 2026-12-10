@@ -15,12 +15,11 @@ type WorkspaceNavigationProps = {
   newTicketHref?: string;
   sessionAction: ReactNode;
   theme: Theme;
-  ticketDetails: ReactNode;
 };
 
 let focusMenuOnNavigation = false;
 
-export function WorkspaceNavigation({ ticketList, listLink, theme, ticketDetails, newTicketHref, sessionAction }: WorkspaceNavigationProps) {
+export function WorkspaceNavigation({ ticketList, listLink, theme, newTicketHref, sessionAction }: WorkspaceNavigationProps) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -69,16 +68,14 @@ export function WorkspaceNavigation({ ticketList, listLink, theme, ticketDetails
         </div>
         <div onClick={(event) => {
           const link = (event.target as Element).closest('a');
-          const viewButton = (event.target as Element).closest('[data-workspace-view]');
-          if (link || viewButton) {
-            focusMenuOnNavigation = !!link?.closest('.recent-tickets') && link?.pathname !== location.pathname;
+          if (link) {
+            focusMenuOnNavigation = !!link.closest('.recent-tickets') && link.pathname !== location.pathname;
             dialog.current?.close();
           }
         }}>
           <nav aria-label="Разделы">
             <Link href={listLink.href}>{listLink.label}</Link>
             {newTicketHref && <Link href={newTicketHref}>Новая заявка</Link>}
-            <div onClick={() => dialog.current?.close()}>{ticketDetails}</div>
           </nav>
           <h2>Недавние</h2>
           {ticketList}

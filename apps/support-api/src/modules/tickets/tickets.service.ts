@@ -1,9 +1,13 @@
+import { EventEmitter } from 'node:events';
 import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
 } from '@nestjs/common';
 import {
   type CategoryListResponse,
@@ -14,6 +18,7 @@ import {
   type Ticket,
   type TicketListQuery,
   type TicketListResponse,
+  type TicketResolutionRequest,
   type TicketSummary,
   ticketListResponseSchema,
   ticketSchema,
@@ -61,6 +66,29 @@ const summaryColumns = `
   created_at,
   updated_at
 `;
+const resolutionTransitions = {
+  answer: {
+    role: 'agent',
+    ownerColumn: 'assignee_id',
+    from: 'in_progress',
+    to: 'resolved',
+  },
+  confirm: {
+    role: 'customer',
+    ownerColumn: 'customer_id',
+    from: 'resolved',
+    to: 'closed',
+  },
+  continue: {
+    role: 'customer',
+    ownerColumn: 'customer_id',
+    from: 'resolved',
+    to: 'in_progress',
+  },
+} as const;
+
+const resolutionSweepIntervalMs = 5_000;
+
 const categoriesCacheKey = 'support:categories:v1';
 const categoriesCacheTtlSeconds = 60;
 const redisDeadlineMs = 250;
@@ -98,11 +126,31 @@ function invalidCursor(): BadRequestException {
 }
 
 @Injectable()
-export class TicketsService {
+export class TicketsService implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly logger = new Logger(TicketsService.name);
+  private resolutionTimer?: NodeJS.Timeout;
+  private expirationInFlight?: Promise<void>;
+  private readonly statusEvents = new EventEmitter();
   constructor(
     private readonly pg: PgService,
     private readonly redis: RedisService,
   ) {}
+
+  onApplicationBootstrap(): void {
+    const sweep = () => {
+      if (this.expirationInFlight) return;
+      this.expirationInFlight = this.closeExpiredResolutions()
+        .catch(() => this.logger.warn('Could not close expired ticket resolutions'))
+        .finally(() => { this.expirationInFlight = undefined; });
+    };
+    this.resolutionTimer = setInterval(sweep, resolutionSweepIntervalMs).unref();
+    sweep();
+  }
+
+  async onModuleDestroy(): Promise<void> {
+    clearInterval(this.resolutionTimer);
+    await this.expirationInFlight;
+  }
 
   async create(user: User, request: CreateTicketRequest): Promise<Ticket> {
     if (user.role !== 'customer') throw new ForbiddenException();
@@ -250,6 +298,11 @@ export class TicketsService {
     return toTicket(row);
   }
 
+  onStatusChanged(listener: (ticketId: string) => void): () => void {
+    this.statusEvents.on('changed', listener);
+    return () => { this.statusEvents.off('changed', listener); };
+  }
+
   async claim(user: User, ticketId: string): Promise<Ticket> {
     this.requireAgent(user);
     const dataSource = await this.pg.getDataSource();
@@ -266,11 +319,45 @@ export class TicketsService {
       [ticketId, user.id],
     );
     const row = rows[0];
-    if (row) return toTicket(row);
+    if (row) return this.publishStatusChange(row);
     const ticket = await this.get(user, ticketId);
     if (ticket.assigneeId !== user.id || ticket.status !== 'in_progress') {
       throw new ConflictException();
     }
+    return ticket;
+  }
+
+  async updateResolution(
+    user: User,
+    ticketId: string,
+    action: TicketResolutionRequest['action'],
+  ): Promise<Ticket> {
+    const { role, ownerColumn, from, to } = resolutionTransitions[action];
+    if (user.role !== role) throw new ForbiddenException();
+
+    const dataSource = await this.pg.getDataSource();
+    const [row] = await dataSource.query<TicketRow[]>(
+      `WITH updated AS (
+         UPDATE support.tickets
+            SET status = $4,
+                updated_at = statement_timestamp(),
+                resolution_due_at = CASE WHEN $4 = 'resolved'
+                  THEN statement_timestamp() + interval '2 minutes'
+                END
+          WHERE id = $1 AND ${ownerColumn} = $2 AND status = $3
+            AND ($4 <> 'in_progress' OR resolution_due_at > clock_timestamp())
+          RETURNING ${ticketColumns}
+       )
+       SELECT * FROM updated`,
+      [ticketId, user.id, from, to],
+    );
+    if (row) return this.publishStatusChange(row);
+
+    const ticket = await this.get(user, ticketId);
+    if (role === 'agent' && ticket.assigneeId !== user.id) {
+      throw new ForbiddenException();
+    }
+    if (ticket.status !== to) throw new ConflictException();
     return ticket;
   }
 
@@ -280,7 +367,7 @@ export class TicketsService {
     const rows = await dataSource.query<TicketRow[]>(
       `WITH closed AS (
          UPDATE support.tickets
-            SET status = 'closed', updated_at = clock_timestamp()
+            SET status = 'closed', resolution_due_at = NULL, updated_at = clock_timestamp()
           WHERE id = $1 AND assignee_id = $2 AND status <> 'closed'
           RETURNING ${ticketColumns}
        )
@@ -288,7 +375,7 @@ export class TicketsService {
       [ticketId, user.id],
     );
     const row = rows[0];
-    if (row) return toTicket(row);
+    if (row) return this.publishStatusChange(row);
     const ticket = await this.get(user, ticketId);
     if (ticket.assigneeId !== user.id) throw new ForbiddenException();
     if (ticket.status !== 'closed') throw new ConflictException();
@@ -341,6 +428,33 @@ export class TicketsService {
         createdAt: new Date(row.created_at).toISOString(),
       })),
     });
+  }
+
+  private async closeExpiredResolutions(): Promise<void> {
+    const dataSource = await this.pg.getDataSource();
+    const expired = await dataSource.query<{ id: string }[]>(
+      `WITH expired AS (
+         SELECT id FROM support.tickets
+          WHERE status = 'resolved' AND resolution_due_at <= statement_timestamp()
+          ORDER BY resolution_due_at
+          LIMIT 100
+          FOR UPDATE SKIP LOCKED
+       ), closed AS (
+         UPDATE support.tickets AS ticket
+            SET status = 'closed', resolution_due_at = NULL, updated_at = clock_timestamp()
+           FROM expired
+          WHERE ticket.id = expired.id
+          RETURNING ticket.id
+       )
+       SELECT id FROM closed`,
+    );
+    for (const ticket of expired) this.statusEvents.emit('changed', ticket.id);
+  }
+
+  private publishStatusChange(row: TicketRow): Ticket {
+    const ticket = toTicket(row);
+    this.statusEvents.emit('changed', ticket.id);
+    return ticket;
   }
 
   private requireAgent(user: User): void {
