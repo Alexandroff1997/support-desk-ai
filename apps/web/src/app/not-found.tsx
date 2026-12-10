@@ -5,8 +5,8 @@ import { EmptyState } from '../shared/ui/empty-state';
 
 export default async function NotFound() {
   const user = await getServerSession();
-  const href = user ? sessionHome(user.role) : '/';
-  const label = user ? 'К рабочему списку' : 'Вернуться к демо-обращению';
+  const href = user ? sessionHome(user.role) : '/login';
+  const label = user ? 'К рабочему списку' : 'Войти';
   return (
     <div className="page-frame max-w-xl">
       <EmptyState

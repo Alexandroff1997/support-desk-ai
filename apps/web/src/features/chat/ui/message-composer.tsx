@@ -7,13 +7,13 @@ import './composer.css';
 export type MessageComposerDraft = { text: string; source?: string };
 
 export type MessageComposerProps = {
-  draft?: MessageComposerDraft | null;
+  draft?: MessageComposerDraft;
   draftNotice?: string;
   onRefreshDraft?: () => void;
   readOnlyReason?: string;
   deliveryNotice?: string;
   onShowFailed?: () => void;
-  onSend?: (text: string) => Promise<'blocked' | 'blocked-volatile' | void>;
+  onSend: (text: string) => Promise<'blocked' | 'blocked-volatile' | void>;
 };
 
 export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyReason, deliveryNotice, onShowFailed, onSend }: MessageComposerProps) {
@@ -22,10 +22,8 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
   const [value, setValue] = useState('');
   const [expanded, setExpanded] = useState(false);
   const [notice, setNotice] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
   const input = useRef({ value: '', revision: 0 });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const resizeTextarea = (element: HTMLTextAreaElement) => {
     element.style.height = 'auto';
@@ -77,11 +75,6 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
     const previous = input.current;
     const text = previous.value.trim();
     if (!text || readOnlyReason) return;
-    if (!onSend) {
-      setNotice('Отправка недоступна в этой демонстрации. Текст и выбранные файлы сохранены.');
-      return;
-    }
-
     updateInput('');
     resizeAfterRender();
     setNotice('');
@@ -104,18 +97,8 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
     handleSubmit();
   };
 
-  const handleFiles = (event: ChangeEvent<HTMLInputElement>) => {
-    const selected = Array.from(event.currentTarget.files ?? []);
-    if (selected.length) {
-      setFiles((current) => [...current, ...selected]);
-      setNotice(`Выбрано файлов: ${selected.length}. Их передача недоступна в этой демонстрации.`);
-    }
-    event.currentTarget.value = '';
-  };
-
   return (
     <div className="message-composer">
-      {draft === null && <p className="ai-draft-empty">Черновика пока нет</p>}
       {draftNotice && (
         <div className="ai-draft-empty flex flex-wrap items-center gap-2">
           <span role="status">{draftNotice}</span>
@@ -155,23 +138,6 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
       )}
 
       <div className="composer-capsule">
-        {!onSend && <><input
-          ref={fileInputRef}
-          hidden
-          type="file"
-          multiple
-          aria-label="Выбрать вложения"
-          onChange={handleFiles}
-        />
-        <button
-          className="composer-attachment"
-          type="button"
-          aria-label="Добавить вложение"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <Icon className="composer-attachment__paperclip" name="paperclip" aria-hidden="true" />
-          <Icon className="composer-attachment__plus" name="plus" aria-hidden="true" />
-        </button></>}
         <textarea
           ref={textareaRef}
           aria-label="Сообщение"
@@ -194,18 +160,6 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
           <Icon name="send" aria-hidden="true" />
         </button>
       </div>
-      {files.length > 0 && (
-        <ul className="composer-files" aria-label="Выбранные вложения">
-          {files.map((file, index) => (
-            <li key={`${file.name}-${file.lastModified}-${index}`}>
-              <span>{file.name}</span>
-              <button type="button" aria-label={`Удалить вложение ${file.name}`} onClick={() => setFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}>
-                Удалить
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
       <p id={noticeId} className="composer-note" role="status" aria-live="polite">
         {readOnlyReason && <span className="block">{readOnlyReason}</span>}
         {notice && <span className="block">{notice}</span>}

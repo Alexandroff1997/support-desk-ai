@@ -158,8 +158,6 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
           {history.olderStatus === 'error' && <p role="alert" className="app-panel px-4 py-2 text-sm text-error">Не удалось загрузить ранние сообщения.</p>}
         </div>
       )}
-      orderDetails={[]}
-      managed
       actions={actions}
       composer={{
         ...draft,

@@ -82,7 +82,7 @@
   -webkit-backdrop-filter: blur(2px);
   backdrop-filter: blur(2px);
 }
-.composer-attachment, .composer-send {
+.composer-send {
   display: grid;
   flex: none;
   place-items: center;
@@ -90,12 +90,10 @@
   height: 44px;
   border-radius: 50%;
   cursor: pointer;
+  color: var(--support-composer-ink);
 }
-.composer-send { color: var(--support-composer-ink); }
 .composer-send:disabled { cursor: default; }
-.composer-attachment svg, .composer-send svg { width: 29px; height: 29px; }
-.composer-attachment__plus { display: var(--dark-control, none); }
-.composer-attachment__paperclip { display: var(--light-control, block); }
+.composer-send svg { width: 29px; height: 29px; }
 .composer-capsule textarea {
   flex: 1;
   min-width: 0;
@@ -111,10 +109,7 @@
   outline-offset: 1px;
 }
 .composer-capsule textarea::placeholder { color: var(--support-composer-ink); opacity: 1; }
-.composer-files { max-height: 10dvh; overflow: auto; }
-.composer-files li { display: flex; align-items: center; justify-content: space-between; gap: 10px; overflow-wrap: anywhere; }
-.composer-files button { padding: 5px; text-decoration: underline; }
-.composer-files, .composer-note:not(:empty) { margin: 4px 8px; font-size: 14px; }
+.composer-note:not(:empty) { margin: 4px 8px; font-size: 14px; }
 .composer-note:empty { display: none; }
 
 :root[data-theme='dark'] {
@@ -124,7 +119,6 @@
   --draft-text-padding: 10px 18px;
   --draft-icon-size: 32px;
   --dark-control: block;
-  --light-control: none;
   --composer-height: 66px;
 }
 @media (prefers-color-scheme: dark) {
@@ -135,7 +129,6 @@
     --draft-text-padding: 10px 18px;
     --draft-icon-size: 32px;
     --dark-control: block;
-    --light-control: none;
     --composer-height: 66px;
   }
 }

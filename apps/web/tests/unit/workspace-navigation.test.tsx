@@ -10,6 +10,7 @@ it('shows one unambiguous list destination and does not mark it current on a tic
     listLink={{ href: '/tickets', label: 'Мои заявки' }}
     theme="light"
     ticketDetails={<button>Заявка</button>}
+    sessionAction={<button>Выйти</button>}
   />);
 
   const rail = within(screen.getByRole('navigation', { name: 'Основная навигация' }));

@@ -1,7 +1,19 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { test } from './fixtures';
 
-const operatorChat = '/demo/operator/33333333-3333-4333-8333-333333333333';
+const ticketId = '33333333-3333-4333-8333-333333333333';
+const emptyTicketId = '33333333-3333-4333-8333-333333333335';
+const emptyTicketSubject = 'Как изменить адрес?';
+const operatorChat = `/tickets/${ticketId}`;
 const suggestion = 'Ожидаем доставку 10 декабря.';
+
+async function loginAsAgent(page: Page) {
+  await page.goto('/login');
+  await page.getByLabel('Электронная почта').fill('agent1@example.test');
+  await page.getByLabel('Пароль').fill('SupportDeskDemo123!');
+  await page.getByRole('button', { name: 'Войти' }).click();
+  await expect(page).toHaveURL(/\/desk$/);
+}
 
 async function expectNoOverflow(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -10,6 +22,7 @@ async function expectNoOverflow(page: Page) {
 for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1920]) {
   test(`conversation fits a ${width}px viewport`, async ({ page }) => {
     await page.setViewportSize({ width, height: 784 });
+    await loginAsAgent(page);
     await page.goto(operatorChat);
     await expect(page.getByRole('heading', { name: 'Где мой заказ?' })).toBeVisible();
     await expect(page.getByRole('article')).toHaveCount(3);
@@ -21,13 +34,14 @@ for (const width of [320, 360, 390, 430, 768, 1024, 1280, 1920]) {
       await expect(page.getByRole('button', { name: 'ИИ-черновик' })).toHaveAttribute('aria-expanded', 'false');
     } else {
       await expect(switcher).toBeVisible();
-      await expect(page.getByRole('link', { name: 'Как оформить возврат?' })).toBeVisible();
+      await expect(page.getByRole('link', { name: emptyTicketSubject })).toBeVisible();
     }
     await expectNoOverflow(page);
   });
 }
 
 test('reference views', async ({ page, context, baseURL }, testInfo) => {
+  await loginAsAgent(page);
   for (const theme of ['light', 'dark']) {
     await context.addCookies([{ name: 'theme', value: theme, url: baseURL! }]);
     for (const device of ['desktop', 'mobile']) {
@@ -44,6 +58,7 @@ test('reference views', async ({ page, context, baseURL }, testInfo) => {
 });
 
 test('ticket details preserve the reply, selecting a different conversation resets it', async ({ page }) => {
+  await loginAsAgent(page);
   await page.goto(operatorChat);
   const field = page.getByRole('textbox', { name: 'Сообщение' });
   await field.fill('Начало. Конец.');
@@ -54,10 +69,10 @@ test('ticket details preserve the reply, selecting a different conversation rese
   const switcher = page.getByRole('group', { name: 'Представление диалога' });
   await switcher.getByRole('button', { name: 'Заявка' }).click();
   await expect(page.getByRole('heading', { name: 'Детали заявки' })).toBeVisible();
-  await expect(page.getByText('В работе')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Детали заявки' }).getByText('В работе')).toBeVisible();
   await switcher.getByRole('button', { name: 'Диалог' }).click();
   await expect(field).toHaveValue(`Начало. ${suggestion}Конец.`);
-  await page.getByRole('link', { name: 'Как оформить возврат?' }).click();
+  await page.getByRole('link', { name: emptyTicketSubject }).click();
   await expect(page.getByRole('heading', { name: 'Сообщений пока нет' })).toBeVisible();
   await expect(field).toHaveValue('');
   await expect(page.getByText(suggestion)).toHaveCount(0);
@@ -66,6 +81,7 @@ test('ticket details preserve the reply, selecting a different conversation rese
 
 test('mobile menu, conversation list and assistant work from a direct link', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 784 });
+  await loginAsAgent(page);
   await page.goto(operatorChat);
   const menu = page.getByRole('button', { name: 'Открыть меню' });
   await menu.click();
@@ -88,6 +104,8 @@ test('mobile menu, conversation list and assistant work from a direct link', asy
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await page.getByRole('link', { name: 'К списку диалогов' }).click();
+  await expect(page.getByRole('heading', { name: 'Назначенные мне' })).toBeVisible();
+  await page.getByRole('link', { name: 'Очередь' }).click();
   await expect(page.getByRole('heading', { name: 'Очередь' })).toBeVisible();
   await page.getByRole('link', { name: 'Как оформить возврат?' }).click();
   await expect(page.getByRole('heading', { name: 'Сообщений пока нет' })).toBeVisible();
@@ -95,6 +113,7 @@ test('mobile menu, conversation list and assistant work from a direct link', asy
 
 test('short touch viewport keeps the multiline reply available across resize and theme changes', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 784 });
+  await loginAsAgent(page);
   await page.goto(operatorChat);
   const field = page.getByRole('textbox', { name: 'Сообщение' });
   const reply = 'Длинная строка текста\n'.repeat(12);
@@ -110,40 +129,60 @@ test('short touch viewport keeps the multiline reply available across resize and
   await expectNoOverflow(page);
 });
 
-test('customer view respects assistant access and the queue keeps its table', async ({ page }) => {
-  await page.goto('/');
+test('customer view hides assistant access and operator queue keeps its table', async ({ page }) => {
+  await page.goto('/login');
+  await page.getByLabel('Электронная почта').fill('customer1@example.test');
+  await page.getByLabel('Пароль').fill('SupportDeskDemo123!');
+  await page.getByRole('button', { name: 'Войти' }).click();
+  await expect(page).toHaveURL(/\/tickets$/);
+  await page.goto(operatorChat);
   await expect(page.getByText('ИИ-черновик')).toHaveCount(0);
   await expect(page.getByRole('article').first()).toContainText('Клиент');
-  await page.goto('/demo/operator');
+  await page.getByRole('complementary', { name: 'Навигация по диалогам' }).getByRole('button', { name: 'Выйти' }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await loginAsAgent(page);
+  await page.goto('/desk');
   await expect(page.getByRole('table', { name: 'Заявки' })).toBeVisible();
 });
 
-test('a reply remains editable after an unavailable send and files stay local', async ({ page }) => {
+test('a reply is sent through the HTTP API', async ({ page }) => {
+  await loginAsAgent(page);
   await page.goto(operatorChat);
   const field = page.getByRole('textbox', { name: 'Сообщение' });
   const send = page.getByRole('button', { name: 'Отправить сообщение' });
-  await field.fill('  ');
-  await expect(send).toBeDisabled();
-  const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('button', { name: 'Добавить вложение' }).click();
-  await (await chooser).setFiles({ name: 'order.txt', mimeType: 'text/plain', buffer: Buffer.from('1042') });
-  await expect(page.getByText('order.txt', { exact: false }).first()).toBeVisible();
-  await expect(send).toBeDisabled();
+  await field.fill('Ответ из браузерного теста');
+  await send.click();
+  await expect(page.getByRole('article').last()).toContainText('Ответ из браузерного теста');
+  await expect(field).toHaveValue('');
+  await expect(page.getByRole('status').filter({ hasText: 'Сообщение отправлено.' })).toBeVisible();
+});
+
+test('a reply remains editable after an unavailable send', async ({ page }) => {
+  await loginAsAgent(page);
+  await page.goto(operatorChat);
+  const field = page.getByRole('textbox', { name: 'Сообщение' });
+  const send = page.getByRole('button', { name: 'Отправить сообщение' });
   await field.fill('Ответ');
   await field.press('Shift+Enter');
-  await field.press('End');
-  await field.press('Enter');
   await expect(field).toHaveValue('Ответ\n');
-  await send.dblclick();
-  await expect(page.getByRole('article')).toHaveCount(3);
-  await expect(page.getByRole('status').filter({ hasText: /недоступна/ })).toBeVisible();
-  await expect(field).toHaveValue('Ответ\n');
+  await page.route(`**/api/tickets/${ticketId}/messages`, (route) => route.request().method() === 'POST'
+    ? route.fulfill({
+        status: 503,
+        contentType: 'application/json',
+        body: JSON.stringify({ code: 'SERVICE_UNAVAILABLE', message: 'Unavailable' }),
+      })
+    : route.continue());
+  await send.click();
+  await expect(page.getByRole('article').last()).toContainText('Ответ');
+  await expect(page.getByRole('status').filter({ hasText: /неотправленное сообщение/i })).toBeVisible();
+  await field.fill('Следующий ответ');
+  await expect(field).toHaveValue('Следующий ответ');
 });
 
 test('long subjects and unbroken message text wrap within a phone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 720 });
+  await loginAsAgent(page);
   await page.goto(operatorChat);
-  // Stress the real rendered surfaces without adding artificial tickets to the demo queue.
   const title = page.getByRole('heading', { name: 'Где мой заказ?' });
   await title.evaluate((element) => { element.textContent = 'Очень длинная тема обращения '.repeat(5); });
   const message = page.getByRole('article').first().locator('p');
@@ -157,6 +196,7 @@ test('long subjects and unbroken message text wrap within a phone', async ({ pag
 
 test('expanded draft and the last reply remain reachable with the phone keyboard taking space', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 420 });
+  await loginAsAgent(page);
   await page.goto(operatorChat);
   await page.getByRole('button', { name: 'ИИ-черновик' }).click();
   const field = page.getByRole('textbox', { name: 'Сообщение' });
@@ -172,7 +212,8 @@ test('expanded draft and the last reply remain reachable with the phone keyboard
 test.describe('touch keyboard', () => {
   test.use({ viewport: { width: 390, height: 784 }, isMobile: true, hasTouch: true });
 
-  test('Enter starts a line and choosing a recent dialog restores menu focus', async ({ page }) => {
+  test('Enter starts a line and choosing a recent ticket restores menu focus', async ({ page }) => {
+    await loginAsAgent(page);
     await page.goto(operatorChat);
     const field = page.getByRole('textbox', { name: 'Сообщение' });
     await field.fill('Первая строка');
@@ -180,9 +221,10 @@ test.describe('touch keyboard', () => {
     await expect(field).toHaveValue('Первая строка\n');
     const menu = page.getByRole('button', { name: 'Открыть меню' });
     await menu.tap();
-    await page.getByRole('link', { name: 'Как оформить возврат?' }).tap();
-    await expect(page.getByRole('heading', { name: 'Как оформить возврат?' })).toBeVisible();
+    await page.getByRole('dialog', { name: 'Меню' }).getByRole('link', { name: emptyTicketSubject }).tap();
+    await expect(page).toHaveURL(`/tickets/${emptyTicketId}`);
+    await expect(page.getByRole('heading', { name: emptyTicketSubject })).toBeVisible();
     await expect(menu).toBeFocused();
-    await expect(field).toHaveValue('');
+    await expect(page.getByRole('textbox', { name: 'Сообщение' })).toHaveValue('');
   });
 });

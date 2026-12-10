@@ -3,8 +3,6 @@ import type { SVGProps } from 'react';
 export type IconName =
   | 'rabbit'
   | 'chevron'
-  | 'plus'
-  | 'paperclip'
   | 'send'
   | 'arrowRight'
   | 'arrowLeft'
@@ -13,7 +11,6 @@ export type IconName =
   | 'chat'
   | 'home'
   | 'ticket'
-  | 'users'
   | 'settings'
   | 'menu'
   | 'compose'
@@ -45,10 +42,6 @@ export function Icon({ name, ...props }: IconProps) {
       );
     case 'chevron':
       return <svg {...common}><path d="m4 9 8 7 8-7" /></svg>;
-    case 'plus':
-      return <svg {...common}><path d="M12 5v14M5 12h14" /></svg>;
-    case 'paperclip':
-      return <svg {...common}><path d="m20 12-8.2 8.2a5.7 5.7 0 0 1-8.1-8.1l9.1-9.2a3.9 3.9 0 0 1 5.6 5.5l-8.9 8.9a2 2 0 0 1-2.8-2.8l8.4-8.4" /></svg>;
     case 'send':
       return <svg {...common}><path d="m21 3-7.2 18-3.7-7.1L3 10.2 21 3Z" /><path d="m10.1 13.9 4.7-4.7" /></svg>;
     case 'arrowRight':
@@ -65,8 +58,6 @@ export function Icon({ name, ...props }: IconProps) {
       return <svg {...common}><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-6v-7h-4v7H4a1 1 0 0 1-1-1V10Z" /></svg>;
     case 'ticket':
       return <svg {...common}><path d="M2 7V5a1.5 1.5 0 0 1 1.5-1.5h5L11 6h9a1.5 1.5 0 0 1 1.5 1.5v11a1.5 1.5 0 0 1-1.5 1.5H4a2 2 0 0 1-2-2V7Zm0 1h19" /></svg>;
-    case 'users':
-      return <svg {...common}><circle cx="9" cy="8" r="3" /><path d="M3 20a6 6 0 0 1 12 0m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5" /></svg>;
     case 'settings':
       return <svg {...common}><circle cx="12" cy="12" r="3" /><path d="m19.4 15 .1.1a1.8 1.8 0 1 1-2.5 2.5l-.1-.1a1.8 1.8 0 0 0-3 .8v.2a1.8 1.8 0 1 1-3.6 0v-.2a1.8 1.8 0 0 0-3-.8l-.1.1a1.8 1.8 0 1 1-2.5-2.5l.1-.1a1.8 1.8 0 0 0-.8-3H4a1.8 1.8 0 1 1 0-3.6h.2a1.8 1.8 0 0 0 .8-3l-.1-.1a1.8 1.8 0 1 1 2.5-2.5l.1.1a1.8 1.8 0 0 0 3-.8V2a1.8 1.8 0 1 1 3.6 0v.2a1.8 1.8 0 0 0 3 .8l.1-.1a1.8 1.8 0 1 1 2.5 2.5l-.1.1a1.8 1.8 0 0 0 .8 3h.2a1.8 1.8 0 1 1 0 3.6h-.2a1.8 1.8 0 0 0-.8 3Z" /></svg>;
     case 'menu':

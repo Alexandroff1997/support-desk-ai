@@ -3,7 +3,7 @@ import { draftSchema, messageSchema, ticketSchema } from '@support-desk/contract
 const customerId = '11111111-1111-4111-8111-111111111111';
 const demoAgentId = '22222222-2222-4222-8222-222222222222';
 
-export const demoTicket = ticketSchema.parse({
+const demoTicket = ticketSchema.parse({
   id: '33333333-3333-4333-8333-333333333333',
   customerId,
   assigneeId: demoAgentId,
@@ -64,23 +64,11 @@ const returnTicket = ticketSchema.parse({
 
 export const demoTickets = [demoTicket, returnTicket];
 
-export const demoOrder = {
-  number: 1042,
-  statusLabel: 'В пути',
-  deliveryDate: '2026-12-10',
-};
-
-const deliveryDay = new Intl.DateTimeFormat('ru-RU', {
-  day: 'numeric', month: 'long', timeZone: 'UTC',
-}).format(new Date(demoOrder.deliveryDate));
-
-export const demoDeliveryLabel = `Доставка ${deliveryDay}`;
-
 export const demoDraft = draftSchema.parse({
   id: '66666666-6666-4666-8666-666666666666',
   ticketId: demoTicket.id,
   sourceMessageId: demoMessages[2].id,
-  text: `Ожидаем доставку ${deliveryDay}.`,
+  text: 'Ожидаем доставку 10 декабря.',
   citations: [{ sourceId: 'order-1042', title: 'данные заказа' }],
   createdAt: '2026-12-08T14:18:00.000Z',
 });
