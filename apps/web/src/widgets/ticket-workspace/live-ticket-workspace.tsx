@@ -146,6 +146,7 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
   return (
     <TicketWorkspace
       ticket={ticket}
+      currentUserId={user.id}
       theme={theme}
       messages={history.messages}
       outgoingMessages={history.outgoingMessages}

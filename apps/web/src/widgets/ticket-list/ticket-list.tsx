@@ -18,7 +18,7 @@ export function TicketList({ tickets, ticketHref, activeTicketId, showTable = fa
       <ul aria-label="Недавние диалоги" className="recent-tickets">
         {tickets.map((ticket) => (
           <li key={ticket.id}>
-            <Link href={ticketHref(ticket)} aria-current={ticket.id === activeTicketId ? 'page' : undefined}>
+            <Link href={ticketHref(ticket)} title={ticket.subject} aria-current={ticket.id === activeTicketId ? 'page' : undefined}>
               <Icon name="chat" /><span>{ticket.subject}</span>
             </Link>
           </li>
@@ -60,7 +60,7 @@ export function TicketList({ tickets, ticketHref, activeTicketId, showTable = fa
               {tickets.map((ticket) => (
                 <tr key={ticket.id}>
                   <td className="px-5">
-                    <Link href={ticketHref(ticket)} className="inline-flex min-h-11 items-center gap-2 rounded-sm font-semibold text-action underline underline-offset-4 wrap-anywhere hover:text-action-hover">
+                    <Link href={ticketHref(ticket)} className="inline-flex min-h-11 items-center gap-2 rounded-sm font-semibold text-action wrap-anywhere hover:text-action-hover">
                       <Icon name="chat" className="size-5 shrink-0" />
                       {ticket.subject}
                     </Link>

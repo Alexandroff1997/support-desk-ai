@@ -48,7 +48,7 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
   };
 
   const insertDraft = () => {
-    if (!draft?.text || !textareaRef.current) return;
+    if (readOnlyReason || !draft?.text || !textareaRef.current) return;
     const field = textareaRef.current;
     const start = field.selectionStart ?? value.length;
     const end = field.selectionEnd ?? start;
@@ -99,7 +99,7 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
 
   return (
     <div className="message-composer">
-      {draftNotice && (
+      {!readOnlyReason && draftNotice && (
         <div className="ai-draft-empty flex flex-wrap items-center gap-2">
           <span role="status">{draftNotice}</span>
           {onRefreshDraft && (
@@ -109,7 +109,7 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
           )}
         </div>
       )}
-      {draft?.text && (
+      {!readOnlyReason && draft?.text && (
         <section className="ai-draft" aria-label="ИИ-черновик">
           <div className="ai-draft__heading">
             <Icon name="rabbit" aria-hidden="true" />
@@ -144,7 +144,7 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
           rows={1}
           maxLength={4000}
           placeholder={readOnlyReason ?? 'Введите сообщение…'}
-          readOnly={Boolean(readOnlyReason)}
+          disabled={Boolean(readOnlyReason)}
           aria-describedby={noticeId}
           value={value}
           onChange={handleChange}
@@ -161,7 +161,7 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
         </button>
       </div>
       <p id={noticeId} className="composer-note" role="status" aria-live="polite">
-        {readOnlyReason && <span className="block">{readOnlyReason}</span>}
+        {readOnlyReason && <span className={value ? 'block' : 'sr-only'}>{readOnlyReason}</span>}
         {notice && <span className="block">{notice}</span>}
         {deliveryNotice && <span className="block">{deliveryNotice}</span>}
       </p>

@@ -15,6 +15,10 @@ export type IconName =
   | 'menu'
   | 'compose'
   | 'close'
+  | 'sun'
+  | 'moon'
+  | 'check'
+  | 'clock'
   | 'orbit';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
@@ -66,14 +70,20 @@ export function Icon({ name, ...props }: IconProps) {
       return <svg {...common}><path d="M12 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6M9 12l9-9 3 3-9 9-4 1Z" /></svg>;
     case 'close':
       return <svg {...common}><path d="m6 6 12 12M18 6 6 18" /></svg>;
+    case 'sun':
+      return <svg {...common}><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" /></svg>;
+    case 'moon':
+      return <svg {...common}><path d="M20.5 13.3A8.6 8.6 0 0 1 10.7 3.5a8.6 8.6 0 1 0 9.8 9.8Z" /></svg>;
+    case 'check':
+      return <svg {...common}><path d="m4 12 5 5L20 6" /></svg>;
+    case 'clock':
+      return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
     case 'orbit':
       return (
-        <svg {...common} viewBox="0 0 48 36">
-          <g transform="rotate(-23 24 18)">
-            <ellipse cx="24" cy="18" rx="23" ry="10.5" />
-            <ellipse cx="23" cy="18" rx="16" ry="12" transform="rotate(-14 23 18)" />
-            <path d="m12 29-2 2M29 5l2-2" />
-          </g>
+        <svg {...common} viewBox="0 0 40 40" strokeWidth="1.8">
+          <circle cx="20" cy="20" r="11" />
+          <ellipse cx="20" cy="20" rx="19" ry="7" transform="rotate(-35 20 20)" />
+          <circle cx="31" cy="11" r="3" fill="currentColor" stroke="none" />
         </svg>
       );
   }

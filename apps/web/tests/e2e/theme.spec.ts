@@ -14,7 +14,7 @@ async function signInAsAgent(page: Page) {
 
 async function workspacePicker(page: Page) {
   await page.getByRole('button', { name: 'Настройки' }).click();
-  return page.getByRole('combobox', { name: 'Тема' });
+  return page.getByRole('dialog', { name: 'Меню' }).getByRole('button', { name: 'Тёмная тема' });
 }
 
 function luminance(rgb: string) {
@@ -87,13 +87,13 @@ test('the server validates the theme and renders the persisted selection on ever
 
   await signInAsAgent(page);
   const picker = await workspacePicker(page);
-  await picker.selectOption('dark');
+  await picker.click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   const response = await page.request.get(`/tickets/${ticketId}`);
   expect((await response.text()).match(/<html[^>]*>/)?.[0]).toContain('data-theme="dark"');
 
   await page.reload();
-  await expect(await workspacePicker(page)).toHaveValue('dark');
+  await expect(await workspacePicker(page)).toHaveAttribute('aria-pressed', 'true');
   await page.goto('/missing');
   await expect(page.getByRole('heading', { name: 'Страница не найдена' })).toBeVisible();
   await page.goto('/demo/operator');
@@ -102,12 +102,12 @@ test('the server validates the theme and renders the persisted selection on ever
   expect(hydrationErrors).toEqual([]);
 });
 
-test('system theme follows OS changes, while an explicit choice takes precedence', async ({ page, context, baseURL }) => {
+test('system theme follows OS changes until the day-night button sets an explicit choice', async ({ page, context, baseURL }) => {
   await context.addCookies([{ name: 'theme', value: 'system', url: baseURL! }]);
   await page.emulateMedia({ colorScheme: 'dark' });
   await signInAsAgent(page);
   let theme = await workspacePicker(page);
-  await expect(theme).toHaveValue('system');
+  await expect(theme).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
   await page.keyboard.press('Escape');
   await page.emulateMedia({ colorScheme: 'light' });
@@ -115,13 +115,17 @@ test('system theme follows OS changes, while an explicit choice takes precedence
 
   await page.emulateMedia({ colorScheme: 'dark' });
   theme = await workspacePicker(page);
-  await theme.selectOption('light');
+  await expect(theme).toHaveAttribute('aria-pressed', 'true');
+  await theme.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(250, 252, 254)');
-  await theme.selectOption('system');
+  await theme.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await page.emulateMedia({ colorScheme: 'light' });
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
   await page.keyboard.press('Escape');
   await page.reload();
-  await expect(await workspacePicker(page)).toHaveValue('system');
+  await expect(await workspacePicker(page)).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
 });
 
@@ -140,7 +144,7 @@ for (const [theme, canvas, surface] of [
     expect(contrast(control.borderColor, surface)).toBeGreaterThanOrEqual(3);
 
     await page.keyboard.press('Escape');
-    const messages = page.getByRole('list', { name: 'История сообщений' }).locator('article p');
+    const messages = page.getByRole('list', { name: 'История сообщений' }).locator('article .bubble-text');
     await expect(messages).toHaveCount(3);
     for (const message of await messages.all()) {
       const colors = await getColors(message);

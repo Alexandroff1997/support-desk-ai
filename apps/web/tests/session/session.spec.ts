@@ -1,3 +1,4 @@
+import { setTheme } from '../helpers/set-theme';
 import { expect, test, type Page } from '@playwright/test';
 
 const apiOrigin = 'http://127.0.0.1:3101';
@@ -19,7 +20,7 @@ async function loginAsCustomer(page: Page, account = 'customer1@example.test') {
 test('rejects invalid credentials on the dark mobile login screen', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/login');
-  await page.getByRole('combobox', { name: 'Тема' }).selectOption('dark');
+  await setTheme(page, 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.getByLabel('Электронная почта').fill('customer1@example.test');
   await page.getByLabel('Пароль').fill('Wrong password');
@@ -34,7 +35,7 @@ test('rejects invalid credentials on the dark mobile login screen', async ({ pag
 test('customer login uses a real HttpOnly API session and guards SSR routes', async ({ page, context, baseURL }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await loginAsCustomer(page);
-  await page.getByRole('combobox', { name: 'Тема' }).selectOption('light');
+  await setTheme(page, 'light');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(250, 252, 254)');
   await expect(page.getByRole('region', { name: 'Аккаунт' })).toHaveCSS('background-color', 'rgb(252, 253, 255)');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -88,7 +89,7 @@ test('operator login opens the queue', async ({ page }, testInfo) => {
   await signIn(page, 'agent1@example.test');
   await expect(page).toHaveURL(/\/desk$/);
   await expect(page.getByRole('heading', { name: 'Очередь', exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Тема' }).selectOption('dark');
+  await setTheme(page, 'dark');
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
   await expect(page.getByRole('region', { name: 'Аккаунт' })).toHaveCSS('background-color', 'rgb(30, 32, 34)');
   await page.screenshot({ path: testInfo.outputPath('desk-dark-desktop.png') });

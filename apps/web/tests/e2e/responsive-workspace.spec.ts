@@ -1,3 +1,4 @@
+import { setTheme } from '../helpers/set-theme';
 import { expect, type Page } from '@playwright/test';
 import { test } from './fixtures';
 
@@ -119,7 +120,7 @@ test('short touch viewport keeps the multiline reply available across resize and
   const reply = 'Длинная строка текста\n'.repeat(12);
   await field.fill(reply);
   await page.getByRole('button', { name: 'Открыть меню' }).click();
-  await page.getByRole('combobox', { name: 'Тема' }).selectOption('dark');
+  await setTheme(page, 'dark');
   await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1280, height: 784 });
   await expect(field).toHaveValue(reply);
@@ -137,7 +138,7 @@ test('customer view hides assistant access and operator queue keeps its table', 
   await expect(page).toHaveURL(/\/tickets$/);
   await page.goto(operatorChat);
   await expect(page.getByText('ИИ-черновик')).toHaveCount(0);
-  await expect(page.getByRole('article').first()).toContainText('Клиент');
+  await expect(page.getByRole('article').first()).toHaveAccessibleName(/^Клиент,/);
   await page.getByRole('complementary', { name: 'Навигация по диалогам' }).getByRole('button', { name: 'Выйти' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await loginAsAgent(page);

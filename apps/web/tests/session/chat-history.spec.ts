@@ -1,3 +1,4 @@
+import { setTheme } from '../helpers/set-theme';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 const demoPassword = 'SupportDeskDemo123!';
@@ -146,7 +147,7 @@ test('loads older history on mobile while keeping the first visible message anch
   const composer = page.getByRole('textbox', { name: 'Сообщение' });
   await composer.fill('Текст остаётся при смене темы');
   await page.getByRole('button', { name: 'Открыть меню' }).click();
-  await page.getByRole('combobox', { name: 'Тема' }).selectOption('dark');
+  await setTheme(page, 'dark');
   await page.keyboard.press('Escape');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(composer).toHaveValue('Текст остаётся при смене темы');

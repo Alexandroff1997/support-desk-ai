@@ -1,5 +1,6 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { SnowProvider } from '../../src/features/snow/ui/snow-provider';
 import { WorkspaceNavigation } from '../../src/widgets/workspace-navigation/workspace-navigation';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/tickets/11111111-1111-4111-8111-111111111111' }));
@@ -11,7 +12,7 @@ it('shows one unambiguous list destination and does not mark it current on a tic
     theme="light"
     ticketDetails={<button>Заявка</button>}
     sessionAction={<button>Выйти</button>}
-  />);
+  />, { wrapper: SnowProvider });
 
   const rail = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
   expect(rail.getAllByRole('link')).toHaveLength(1);
@@ -25,7 +26,7 @@ it('links both brands to the home route and keeps the assigned list as its own d
     theme="light"
     ticketDetails={<button>Заявка</button>}
     sessionAction={<button>Выйти</button>}
-  />);
+  />, { wrapper: SnowProvider });
 
   const brands = screen.getAllByRole('link', { name: 'Support Desk' });
   expect(brands).toHaveLength(2);

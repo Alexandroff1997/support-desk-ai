@@ -1,3 +1,4 @@
+import { setTheme } from '../helpers/set-theme';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 const demoPassword = 'SupportDeskDemo123!';
@@ -75,7 +76,7 @@ test('keeps the next draft when the socket delivers before the delayed POST resp
     await send.click({ clickCount: 2 });
 
     await expect(customer.page.getByText(firstText, { exact: true })).toBeVisible();
-    await expect(customer.page.getByText('Отправляется…', { exact: true })).toBeVisible();
+    await expect(customer.page.getByLabel('Отправляется', { exact: true })).toBeVisible();
     await expect(composer).toHaveValue('');
     await customer.page.screenshot({ path: testInfo.outputPath('sending-light.png') });
     await composer.fill(secondText);
@@ -117,7 +118,7 @@ test('retries a committed POST with the same UUID before the delayed socket even
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'customer2@example.test');
   await expect(page).toHaveURL(/\/tickets$/);
-  await page.getByRole('combobox', { name: 'Тема' }).selectOption('dark');
+  await setTheme(page, 'dark');
   const initialSync = page.waitForResponse((response) => {
     const url = new URL(response.url());
     return url.pathname.endsWith('/messages') && url.searchParams.get('afterSeq') === '0' && response.ok();
