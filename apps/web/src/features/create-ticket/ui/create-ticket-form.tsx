@@ -10,13 +10,16 @@ import { isUncertainMutation } from '../../../shared/api/api-error';
 import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
 import { ticketKeys } from '../../../entities/ticket/model/ticket-keys';
-import { createTicket, listCategories } from '../../../entities/ticket/api/tickets';
+import { createTicket, listCategories, listOrders } from '../../../entities/ticket/api/tickets';
 
 const categoryLabels = new Map([
   ['Orders', 'Заказы'],
   ['Account', 'Аккаунт'],
   ['Other', 'Другое'],
 ]);
+
+const orderDateFormatter = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short' });
+const selectClassName = 'min-h-11 w-full rounded-(--support-control-radius) border border-control-border bg-canvas px-4 py-2 text-foreground disabled:cursor-not-allowed disabled:bg-panel';
 
 function validationMessage(path: PropertyKey | undefined, code: string) {
   if (path === 'subject') {
@@ -30,10 +33,11 @@ function validationMessage(path: PropertyKey | undefined, code: string) {
     return 'Проверьте описание заявки.';
   }
   if (path === 'categoryId') return 'Выберите категорию из списка.';
+  if (path === 'orderNumber') return 'Выберите заказ из списка.';
   return undefined;
 }
 
-export function CreateTicketForm() {
+export function CreateTicketForm({ userId }: { userId: string }) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -41,6 +45,10 @@ export function CreateTicketForm() {
   const categoriesQuery = useQuery({
     queryKey: ticketKeys.categories,
     queryFn: ({ signal }) => listCategories(signal),
+  });
+  const ordersQuery = useQuery({
+    queryKey: ticketKeys.orders(userId),
+    queryFn: ({ signal }) => listOrders(signal),
   });
   const {
     register,
@@ -119,7 +127,7 @@ export function CreateTicketForm() {
         <label className="block text-sm font-medium" htmlFor="ticket-category">Категория (необязательно)</label>
         <select
           id="ticket-category"
-          className="min-h-11 w-full rounded-(--support-control-radius) border border-control-border bg-canvas px-4 py-2 text-foreground disabled:cursor-not-allowed disabled:bg-panel"
+          className={selectClassName}
           disabled={categoriesQuery.isPending || categoriesQuery.isError}
           aria-invalid={Boolean(errors.categoryId)}
           aria-describedby={errors.categoryId ? 'ticket-category-error' : undefined}
@@ -141,6 +149,37 @@ export function CreateTicketForm() {
         )}
         {errors.categoryId && (
           <p className="text-sm text-error" id="ticket-category-error">{errors.categoryId.message}</p>
+        )}
+      </div>
+
+      <div className="space-y-2">
+        <label className="block text-sm font-medium" htmlFor="ticket-order">Заказ (необязательно)</label>
+        <select
+          id="ticket-order"
+          className={selectClassName}
+          disabled={!ordersQuery.data}
+          aria-invalid={Boolean(errors.orderNumber)}
+          aria-describedby={errors.orderNumber ? 'ticket-order-error' : undefined}
+          {...register('orderNumber', { setValueAs: (value: string) => value ? Number(value) : undefined })}
+        >
+          <option value="">Без привязки</option>
+          {ordersQuery.data?.items.map((order) => (
+            <option key={order.number} value={order.number}>
+              №{order.number} · {orderDateFormatter.format(new Date(order.createdAt))}
+            </option>
+          ))}
+        </select>
+        {ordersQuery.isPending && <p className="text-sm text-muted" role="status">Загружаем заказы…</p>}
+        {ordersQuery.isError && (
+          <div className="flex items-center gap-3" role="alert">
+            <p className="text-sm text-error">Не удалось загрузить заказы.</p>
+            <Button type="button" variant="secondary" onClick={() => void ordersQuery.refetch()}>
+              Повторить
+            </Button>
+          </div>
+        )}
+        {errors.orderNumber && (
+          <p className="text-sm text-error" id="ticket-order-error">{errors.orderNumber.message}</p>
         )}
       </div>
 

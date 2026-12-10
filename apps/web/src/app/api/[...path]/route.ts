@@ -13,7 +13,7 @@ async function forwardApiRequest(request: NextRequest): Promise<Response> {
   const ticket = ticketPath.exec(pathname);
   const action = ticket?.[1];
   const ticketGet = request.method === 'GET' && (
-    ['/api/categories', '/api/tickets/mine', '/api/tickets/queue'].includes(pathname) ||
+    ['/api/categories', '/api/orders', '/api/tickets/mine', '/api/tickets/queue'].includes(pathname) ||
     (ticket !== null && (action === undefined || action === 'messages' || action === 'draft'))
   );
   const ticketPost = request.method === 'POST' && (
