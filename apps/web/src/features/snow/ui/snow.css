@@ -1,0 +1,50 @@
+.snow-layer {
+  position: fixed;
+  z-index: 60;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: light-dark(rgb(89 125 154 / 65%), rgb(235 245 255 / 80%));
+}
+
+.snow-layer[hidden] {
+  display: none;
+}
+
+
+.snowflake {
+  position: absolute;
+  top: 0;
+  left: var(--snow-left);
+  display: block;
+  font-size: var(--snow-size);
+  line-height: 1;
+  text-shadow: 0 1px 3px rgb(255 255 255 / 50%);
+  transform: translate3d(0, -110vh, 0);
+  animation: snow-fall var(--snow-duration) linear var(--snow-delay) infinite;
+  will-change: transform;
+}
+
+.snow-layer[data-paused='true'] .snowflake {
+  animation-play-state: paused;
+}
+
+@keyframes snow-fall {
+  from {
+    transform: translate3d(0, -110vh, 0) rotate(0deg);
+  }
+
+  to {
+    transform: translate3d(var(--snow-drift), 110vh, 0) rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowflake {
+    top: var(--snow-top);
+    left: var(--snow-left);
+    transform: none;
+    animation: none;
+    will-change: auto;
+  }
+}

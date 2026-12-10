@@ -7,22 +7,22 @@
   overflow-y: auto;
   background: var(--support-rail);
 }
-.workspace-rail > *, .workspace-mobile-header button, .workspace-menu-title button {
+.workspace-rail > *, .workspace-mobile-header > button, .workspace-menu-title button {
   display: grid;
   place-items: center;
-  width: 54px;
-  min-height: 50px;
+  width: 44px;
+  min-height: 44px;
   border-radius: 15px;
   cursor: pointer;
 }
 .workspace-rail > :first-child { margin-bottom: 10px; }
 .workspace-rail > :is(:hover, [aria-current]), .workspace-new-dialog { background: var(--support-rail-selection); }
-.workspace-rail svg, .workspace-mobile-header button svg { width: 28px; height: 28px; }
+.workspace-rail svg, .workspace-mobile-header > button svg { width: 23px; height: 23px; }
 
 .workspace-sidebar {
   display: flex;
   flex-direction: column;
-  padding-inline: 13px;
+  padding-inline: 10px;
   padding-bottom: 16px;
   background: var(--support-sidebar);
 }
@@ -30,17 +30,17 @@
 .workspace-new-dialog {
   display: flex;
   align-items: center;
-  gap: 14px;
-  min-height: 55px;
-  margin-top: 24px;
-  padding: 8px 18px;
+  gap: 10px;
+  min-height: 46px;
+  margin-top: 18px;
+  padding: 8px 12px;
   border-radius: 16px;
   text-align: left;
-  font-size: 20px;
+  font-size: 16px;
   letter-spacing: -.035em;
 }
 .workspace-new-dialog svg { width: 25px; height: 25px; }
-.workspace-sidebar h2 { margin: 32px 10px 18px; font-size: 18px; }
+.workspace-sidebar h2 { margin: 24px 10px 12px; font-size: 14px; }
 .workspace-ticket-list { overflow-y: auto; }
 .workspace-session-link {
   display: flex;
@@ -48,11 +48,10 @@
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  margin-top: auto;
+  margin-top: 8px;
   padding: 6px 12px;
   border-radius: 12px;
 }
-.workspace-session-link:hover { background: var(--support-selection); }
 .workspace-session-link svg { width: 22px; height: 22px; }
 .workspace-mobile-header { display: none; }
 
@@ -68,25 +67,35 @@
   background: var(--support-panel);
   color: var(--support-foreground);
 }
-.workspace-menu-title { display: flex; align-items: center; justify-content: space-between; font-size: 22px; }
+.workspace-menu-title { display: flex; align-items: center; justify-content: space-between; font-size: 19px; }
 .workspace-menu-title svg { width: 24px; }
 .workspace-menu nav { display: grid; }
 .workspace-menu nav :is(a, button) { display: flex; align-items: center; min-height: 44px; width: 100%; padding: 6px 12px; border-radius: 10px; cursor: pointer; }
 .workspace-menu nav :is(a, button):hover { background: var(--support-selection); }
 .workspace-menu h2 { margin: 18px 12px 8px; font-weight: 600; }
-.workspace-menu label { display: flex; justify-content: space-between; margin: 18px 12px 0; }
-.workspace-menu label span { position: static; width: auto; height: auto; clip-path: none; }
+.workspace-menu > .appearance-controls { margin: 18px 12px 0; }
 
 @media (max-width: 51.999rem) {
   .workspace-rail, .workspace-sidebar { display: none; }
   .workspace-mobile-header {
     display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
     align-items: center;
     justify-content: space-between;
-    min-height: calc(80px + env(safe-area-inset-top, 0px));
-    padding: env(safe-area-inset-top, 0px) 15px 0 26px;
+    min-height: calc(64px + env(safe-area-inset-top, 0px));
+    padding: env(safe-area-inset-top, 0px) 12px 0;
   }
 }
 @media (max-height: 32rem) and (max-width: 51.999rem) {
   .workspace-mobile-header { min-height: calc(48px + env(safe-area-inset-top, 0px)); }
+}
+
+.workspace-appearance { margin-top: auto; padding: 16px 10px 0; }
+
+@media (max-width: 51.999rem) {
+  .workspace-mobile-header .app-brand { margin-right: auto; gap: 6px; font-size: 18px; }
+  .workspace-mobile-header .app-brand svg { width: 28px; height: 28px; }
+  .workspace-mobile-header .appearance-controls { gap: 4px; }
+  .workspace-mobile-header > button { width: 44px; }
 }

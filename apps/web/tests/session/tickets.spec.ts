@@ -1,3 +1,4 @@
+import { setTheme } from '../helpers/set-theme';
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 
 const demoPassword = 'SupportDeskDemo123!';
@@ -66,7 +67,7 @@ test('customer tickets stay private and only one operator can claim and close a 
     const row2 = agent2.page.getByRole('row').filter({ hasText: subject });
     await expect(row1).toBeVisible();
     await expect(row2).toBeVisible();
-    await agent1.page.getByRole('combobox', { name: 'Тема' }).selectOption('dark');
+    await setTheme(agent1.page, 'dark');
     await agent1.page.screenshot({ path: testInfo.outputPath('queue-desktop-dark.png') });
     await Promise.all([
       row1.getByRole('button', { name: 'Взять в работу' }).click(),
@@ -99,11 +100,11 @@ test('customer tickets stay private and only one operator can claim and close a 
     await expect(details).toBeVisible();
     await details.getByRole('button', { name: 'Закрыть заявку' }).click();
     await winner.getByRole('group', { name: 'Представление диалога' }).getByRole('button', { name: 'Диалог' }).click();
-    await expect(operatorComposer).toHaveAttribute('readonly', '');
+    await expect(operatorComposer).toBeDisabled();
     await expect(operatorComposer).toHaveValue('Несохранённый ответ оператора');
     await expect(winner.getByText('Заявка закрыта.', { exact: true })).toBeVisible();
     releasePost?.();
-    await expect(clientComposer).toHaveAttribute('readonly', '');
+    await expect(clientComposer).toBeDisabled();
     await expect(clientComposer).toHaveValue('Черновик во время закрытия');
     await expect(customer1.page.getByText('Заявка изменилась. Текст сообщения сохранён.')).toBeVisible();
   } finally {

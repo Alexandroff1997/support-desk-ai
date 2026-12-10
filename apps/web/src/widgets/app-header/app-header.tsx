@@ -1,5 +1,5 @@
 import type { Theme } from '../../features/theme/model/theme-cookie';
-import { ThemePicker } from '../../features/theme/ui/theme-picker';
+import { AppearanceControls } from '../../features/theme/ui/appearance-controls';
 import { AppBrand } from '../../shared/ui/app-brand';
 
 export function AppHeader({ theme }: { theme: Theme }) {
@@ -7,7 +7,7 @@ export function AppHeader({ theme }: { theme: Theme }) {
     <header className="app-header border-b border-border bg-panel pt-[env(safe-area-inset-top)]">
       <div className="content-container flex min-h-16 flex-wrap items-center justify-between gap-x-2 gap-y-1 py-1">
         <AppBrand />
-        <ThemePicker initialTheme={theme} />
+        <AppearanceControls initialTheme={theme} />
       </div>
     </header>
   );

@@ -15,6 +15,7 @@ type NavigationLink = { href: string; label: string };
 
 type TicketWorkspaceProps = {
   ticket: Ticket;
+  currentUserId: string;
   messages: readonly Message[];
   outgoingMessages?: readonly OutgoingMessage[];
   onRetry?: (message: OutgoingMessage) => void;
@@ -29,7 +30,7 @@ type TicketWorkspaceProps = {
 };
 
 export function TicketWorkspace({
-  ticket, messages, ticketList, listLink, theme,
+  ticket, messages, ticketList, listLink, theme, currentUserId,
   newTicketHref, sessionAction, actions, composer, earlierMessages, outgoingMessages = [], onRetry,
 }: TicketWorkspaceProps) {
   const timeline = [...messages, ...outgoingMessages];
@@ -58,13 +59,10 @@ export function TicketWorkspace({
             <TicketStatus status={ticket.status} />
           </div>
         </header>
-        <div className="conversation workspace-pattern" tabIndex={-1}>
-          <ChatScrollRegion firstId={first && messageKey(first)} lastId={last && messageKey(last)}>
-            {earlierMessages}
-            <ChatTimeline messages={timeline} onRetry={onRetry} />
-          </ChatScrollRegion>
-          <MessageComposer {...composer} />
-        </div>
+        <ChatScrollRegion firstId={first && messageKey(first)} lastId={last && messageKey(last)} composer={<MessageComposer {...composer} />}>
+          {earlierMessages}
+          <ChatTimeline messages={timeline} currentUserId={currentUserId} onRetry={onRetry} />
+        </ChatScrollRegion>
         <section className="ticket-details" aria-label="Детали заявки" tabIndex={-1}>
           <h2>Детали заявки</h2>
           <TicketStatus status={ticket.status} />

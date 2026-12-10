@@ -1,8 +1,8 @@
 :root {
   color-scheme: light;
-  --support-font: Arial, system-ui, sans-serif;
-  --support-radius: 20px;
-  --support-control-radius: 16px;
+  --support-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --support-radius: 16px;
+  --support-control-radius: 12px;
   --support-canvas: light-dark(#fafcfe, #141414);
   --support-surface: light-dark(#fcfdff, #1e2022);
   --support-panel: light-dark(#f0f3fb, #191d20);
@@ -27,7 +27,7 @@
   --support-message-label: light-dark(#ebedf3, transparent);
   --support-pattern: light-dark(#ccd4e3, #303030);
   --support-composer-ink: light-dark(#495573, #d1d1d1);
-  --support-composer-surface: light-dark(rgb(244 246 252 / 81%), rgb(43 45 47 / 81%));
+  --support-composer-surface: light-dark(rgb(244 246 252 / 72%), rgb(43 45 47 / 66%));
   --support-composer-shadow: 0 3px 12px light-dark(rgb(43 54 78 / 16%), transparent);
   --support-draft: light-dark(#ebf2fb, #20272e);
   --support-draft-text: light-dark(transparent, #2e3439);

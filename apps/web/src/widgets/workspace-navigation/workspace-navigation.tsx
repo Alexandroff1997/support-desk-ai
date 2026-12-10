@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Theme } from '../../features/theme/model/theme-cookie';
-import { ThemePicker } from '../../features/theme/ui/theme-picker';
+import { AppearanceControls } from '../../features/theme/ui/appearance-controls';
 import { AppBrand } from '../../shared/ui/app-brand';
 import { Icon } from '../../shared/ui/icon';
 import './workspace-navigation.css';
@@ -52,10 +52,12 @@ export function WorkspaceNavigation({ ticketList, listLink, theme, ticketDetails
         )}
         <h2>Недавние</h2>
         <div className="workspace-ticket-list">{ticketList}</div>
+        <div className="workspace-appearance"><AppearanceControls initialTheme={theme} /></div>
         <div className="workspace-session-link">{sessionAction}</div>
       </aside>
       <header className="workspace-mobile-header">
         <AppBrand />
+        <AppearanceControls initialTheme={theme} />
         <button ref={mobileTrigger} type="button" aria-label="Открыть меню" aria-haspopup="dialog" aria-expanded={open} onClick={openMenu}>
           <Icon name="menu" />
         </button>
@@ -81,7 +83,7 @@ export function WorkspaceNavigation({ ticketList, listLink, theme, ticketDetails
           <h2>Недавние</h2>
           {ticketList}
         </div>
-        <ThemePicker initialTheme={theme} />
+        <AppearanceControls initialTheme={theme} />
         <div className="mt-4 px-3">{sessionAction}</div>
       </dialog>
     </>

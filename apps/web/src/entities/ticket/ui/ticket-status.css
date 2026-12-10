@@ -1,0 +1,46 @@
+.ticket-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.ticket-status__icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.ticket-status--open {
+  color: light-dark(#704000, #ffd37d);
+  background: light-dark(#fff4d6, #39280b);
+  border-color: light-dark(#f2cd7e, #76551c);
+}
+
+.ticket-status--in_progress {
+  color: light-dark(#16447c, #a9d3ff);
+  background: light-dark(#e8f1ff, #142a43);
+  border-color: light-dark(#b3cced, #2e547e);
+}
+
+.ticket-status--resolved {
+  color: light-dark(#135a32, #a8e3bd);
+  background: light-dark(#e6f6ed, #153323);
+  border-color: light-dark(#abd8bc, #2b6943);
+}
+
+.ticket-status--closed {
+  color: light-dark(#384457, #d1d7df);
+  background: light-dark(#eef1f5, #252b32);
+  border-color: light-dark(#c5ccd6, #49515b);
+}

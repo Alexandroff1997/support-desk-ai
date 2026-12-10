@@ -90,3 +90,45 @@ it('keeps manual input when the operator retries an unavailable AI draft', async
   expect(refresh).toHaveBeenCalledOnce();
   expect(field).toHaveValue('Мой ответ');
 });
+
+it('disables input, focus and sending while a ticket is closed', async () => {
+  const user = userEvent.setup();
+  const send = vi.fn(async () => {});
+  render(<MessageComposer onSend={send} readOnlyReason="Заявка закрыта." />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' });
+  expect(field).toBeDisabled();
+  expect(field).toHaveAttribute('placeholder', 'Заявка закрыта.');
+  expect(field).toHaveAccessibleDescription('Заявка закрыта.');
+  await user.click(field);
+  expect(field).not.toHaveFocus();
+  await user.type(field, 'Недоступный ответ');
+  expect(field).toHaveValue('');
+  const sendButton = screen.getByRole('button', { name: 'Отправить сообщение' });
+  expect(sendButton).toBeDisabled();
+  await user.click(sendButton);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('preserves the reply on closure and restores normal editing when sending becomes available', async () => {
+  const user = userEvent.setup();
+  const send = vi.fn(async () => {});
+  const draft = { text: 'ИИ-ответ' };
+  const { rerender } = render(<MessageComposer onSend={send} draft={draft} />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' });
+  await user.type(field, 'Мой ответ');
+
+  rerender(<MessageComposer onSend={send} draft={draft} readOnlyReason="Заявка закрыта." />);
+  expect(field).toBeDisabled();
+  expect(field).toHaveValue('Мой ответ');
+  expect(screen.queryByRole('button', { name: 'Вставить в ответ' })).not.toBeInTheDocument();
+  expect(screen.getByRole('status')).toHaveTextContent('Заявка закрыта.');
+  fireEvent.keyDown(field, { key: 'Enter' });
+  expect(send).not.toHaveBeenCalled();
+
+  rerender(<MessageComposer onSend={send} />);
+  expect(field).toBeEnabled();
+  expect(field).toHaveAttribute('placeholder', 'Введите сообщение…');
+  await user.type(field, ' дополнен{Enter}');
+  expect(send).toHaveBeenCalledExactlyOnceWith('Мой ответ дополнен');
+  expect(field).toHaveValue('');
+});

@@ -1,6 +1,7 @@
 'use client';
 
-import { type ChangeEvent, useSyncExternalStore } from 'react';
+import { useSyncExternalStore } from 'react';
+import { Icon } from '../../../shared/ui/icon';
 import { parseTheme, themeCookieName, type Theme } from '../model/theme-cookie';
 
 type ThemePickerProps = {
@@ -12,14 +13,30 @@ function subscribeTheme(listener: () => void) {
   return () => window.removeEventListener('support-theme-change', listener);
 }
 
+function subscribeSystemTheme(listener: () => void) {
+  const preference = window.matchMedia('(prefers-color-scheme: dark)');
+  preference.addEventListener('change', listener);
+  return () => preference.removeEventListener('change', listener);
+}
+
+function getSystemTheme() {
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+
+function getServerSystemTheme() {
+  return false;
+}
+
 export function ThemePicker({ initialTheme }: ThemePickerProps) {
   const theme = useSyncExternalStore(subscribeTheme,
     () => parseTheme(document.documentElement.dataset.theme ?? initialTheme),
     () => initialTheme,
   );
+  const systemDark = useSyncExternalStore(subscribeSystemTheme, getSystemTheme, getServerSystemTheme);
+  const dark = theme === 'dark' || (theme === 'system' && systemDark);
 
-  function handleThemeChange(event: ChangeEvent<HTMLSelectElement>) {
-    const nextTheme = parseTheme(event.currentTarget.value);
+  function handleThemeChange() {
+    const nextTheme = dark ? 'light' : 'dark';
     document.documentElement.dataset.theme = nextTheme;
 
     window.dispatchEvent(new Event('support-theme-change'));
@@ -29,17 +46,16 @@ export function ThemePicker({ initialTheme }: ThemePickerProps) {
   }
 
   return (
-    <label className="inline-flex min-h-11 items-center gap-2 text-sm text-foreground">
-      <span className="sr-only sm:not-sr-only">Тема</span>
-      <select
-        className="min-h-11 min-w-11 cursor-pointer rounded-full border border-control-border bg-surface px-3 text-foreground"
-        onChange={handleThemeChange}
-        value={theme}
-      >
-        <option value="light">Светлая</option>
-        <option value="dark">Тёмная</option>
-        <option value="system">Системная</option>
-      </select>
-    </label>
+    <button
+      type="button"
+      className="appearance-button theme-toggle"
+      aria-label="Тёмная тема"
+      aria-pressed={dark}
+      title={dark ? 'Включить светлую тему' : 'Включить тёмную тему'}
+      onClick={handleThemeChange}
+    >
+      <Icon name="sun" className="theme-toggle__sun" />
+      <Icon name="moon" className="theme-toggle__moon" />
+    </button>
   );
 }
