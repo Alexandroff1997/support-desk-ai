@@ -201,7 +201,7 @@ void test(
     }).producer({ allowAutoTopicCreation: false });
 
     let pausedSource;
-    let failToolFor;
+    const toolFailures = new Map();
     const toolCalls = new Map();
     const proxy = createServer(async (req, res) => {
       try {
@@ -213,7 +213,10 @@ void test(
         ) {
           const source = req.headers['x-source-message-id'];
           toolCalls.set(source, (toolCalls.get(source) ?? 0) + 1);
-          if (source === failToolFor && toolCalls.get(source) === 1) {
+          const number = body.params.arguments.orderNumber;
+          const failures = toolFailures.get(number) ?? 0;
+          if (failures > 0) {
+            toolFailures.set(number, failures - 1);
             res.writeHead(503).end();
             return;
           }
@@ -237,6 +240,12 @@ void test(
     });
     const proxyUrl = await listen(proxy);
     let providerFailures = 0;
+    const noSearchQuestion =
+      'Где моя посылка? Сколько времени занимает доставка?';
+    const refusedQuestion = 'Проверьте условия гарантии.';
+    const ungroundedQuestion = 'Есть новости по заказу №1042?';
+    const invalidJsonQuestion = 'Что делать, если оплата отклонена?';
+    const orderRequests = [];
     const provider = createServer(async (req, res) => {
       try {
         const body = await jsonBody(req);
@@ -245,22 +254,57 @@ void test(
           res.writeHead(503).end();
           return;
         }
-        const result =
-          req.url === '/v1/embeddings'
-            ? { data: [{ embedding: await fixture.embed(body.input) }] }
-            : {
-                choices: [
-                  {
-                    finish_reason: 'stop',
-                    message: {
-                      content: JSON.stringify({
-                        text: 'Проверьте лимит карты и подтверждение в приложении банка.',
-                        citationIds: ['payment-card'],
-                      }),
-                    },
+        let result;
+        if (req.url === '/v1/embeddings') {
+          const embedding =
+            body.input === noSearchQuestion
+              ? fixture.policyEmbedding('unrelated')
+              : await fixture.embed(body.input);
+          result = { data: [{ embedding }] };
+        } else {
+          const { question } = JSON.parse(body.messages[1].content);
+          const message = { role: 'assistant', content: null };
+          let finishReason = 'stop';
+          if (question === noSearchQuestion) {
+            orderRequests.push(body);
+            if (body.tools) {
+              finishReason = 'tool_calls';
+              message.tool_calls = [
+                {
+                  id: 'call_order_from_provider',
+                  type: 'function',
+                  function: {
+                    name: 'getOrderStatus',
+                    arguments: '{"orderNumber":1042}',
                   },
-                ],
-              };
+                },
+              ];
+            } else {
+              message.content = JSON.stringify({
+                text: 'Заказ №1042 отправлен.',
+                citationIds: [],
+                needsHuman: false,
+              });
+            }
+          } else if (question === refusedQuestion) {
+            message.refusal = 'Cannot answer';
+          } else if (question === ungroundedQuestion) {
+            message.content = JSON.stringify({
+              text: 'Ваш заказ №1042 отправлен.',
+              citationIds: ['orders-status'],
+              needsHuman: false,
+            });
+          } else if (question === invalidJsonQuestion) {
+            message.content = '{broken';
+          } else {
+            message.content = JSON.stringify({
+              text: 'Проверьте лимит карты и подтверждение в приложении банка.',
+              citationIds: ['payment-card'],
+              needsHuman: false,
+            });
+          }
+          result = { choices: [{ finish_reason: finishReason, message }] };
+        }
         res
           .writeHead(200, { 'Content-Type': 'application/json' })
           .end(JSON.stringify(result));
@@ -384,7 +428,7 @@ void test(
     const trigger = await send(
       owned,
       customer,
-      'Какой статус заказа 1042 и когда будет доставка?',
+      'Моя посылка уже отправлена? Сколько обычно занимает доставка?',
     );
     const contextUrl = '/internal/assistant/tickets/' + owned.id + '/context';
     await get(contextUrl + '?sourceMessageId=' + trigger.id, agent).expect(401);
@@ -444,7 +488,11 @@ void test(
     const worker = await startWorker();
     const draft = await awaitDraft(owned, trigger);
     assert.match(draft.text, /Заказ №1042 отправлен/u);
-    assert.ok(draft.citations.length > 0);
+    assert.match(draft.text, /от 2 до 5 рабочих дней после отправки/u);
+    assert.deepEqual(
+      draft.citations.map(({ sourceId }) => sourceId),
+      ['shipping-times'],
+    );
     assert.equal(draft.triggerSeq, trigger.seq);
     assert.equal(draft.needsHuman, false);
     assert.ok(draft.citations.every(({ excerpt }) => excerpt?.length));
@@ -515,6 +563,10 @@ void test(
     assert.deepEqual((await job(foreignMessage.id)).result.order, {
       code: 'ORDER_NOT_FOUND',
     });
+    assert.equal(
+      (await job(foreignMessage.id)).result.template,
+      'order-not-found',
+    );
     await http
       .get(contextUrl)
       .query({ sourceMessageId: foreignMessage.id })
@@ -523,19 +575,58 @@ void test(
 
     await stopWorker(worker);
     const retriedToolTicket = await ticket(customer, 1042);
+    toolFailures.set(1042, 1);
     const retryTool = await send(
       retriedToolTicket,
       customer,
       'Где заказ 1042?',
     );
-    failToolFor = retryTool.id;
     const retryWorker = await startWorker();
-    assert.match(
-      (await awaitDraft(retriedToolTicket, retryTool)).text,
-      /отправлен/u,
-    );
+    const statusDraft = await awaitDraft(retriedToolTicket, retryTool);
+    assert.match(statusDraft.text, /отправлен/u);
+    assert.deepEqual(statusDraft.citations, []);
+    assert.equal(statusDraft.needsHuman, false);
     assert.equal((await job(retryTool.id)).attempts, 2);
     assert.equal(toolCalls.get(retryTool.id), 2);
+
+    const missing = await send(foreign, outsider, 'Где моя посылка?');
+    const missingDraft = await awaitDraft(foreign, missing);
+    assert.match(missingDraft.text, /Уточните, пожалуйста, номер заказа/u);
+    assert.equal(missingDraft.needsHuman, true);
+    assert.equal(toolCalls.get(missing.id), undefined);
+    assert.equal(
+      (await job(missing.id)).result.template,
+      'missing-order-number',
+    );
+
+    const missingOrder = await send(foreign, outsider, 'Где заказ №9999?');
+    assert.equal((await awaitDraft(foreign, missingOrder)).needsHuman, true);
+    assert.deepEqual((await job(missingOrder.id)).result.order, {
+      code: 'ORDER_NOT_FOUND',
+    });
+
+    toolFailures.set(1048, 3);
+    const unavailableTicket = await ticket(customer, 1048);
+    const unavailableTool = await send(
+      unavailableTicket,
+      customer,
+      'Где моя посылка? Сколько обычно занимает доставка?',
+    );
+    const manualDraft = await awaitDraft(unavailableTicket, unavailableTool);
+    assert.match(manualDraft.text, /Статус заказа оператор проверит вручную/u);
+    assert.match(manualDraft.text, /от 2 до 5 рабочих дней после отправки/u);
+    assert.equal(manualDraft.needsHuman, true);
+    assert.deepEqual(
+      manualDraft.citations.map(({ sourceId }) => sourceId),
+      ['shipping-times'],
+    );
+    const unavailableJob = await job(unavailableTool.id);
+    assert.equal(unavailableJob.attempts, 3);
+    assert.equal(unavailableJob.result.origin, 'template');
+    assert.equal(unavailableJob.result.template, 'order-tool-unavailable');
+    assert.equal(toolCalls.get(unavailableTool.id), 3);
+    await get(unavailableTicket.path + '/draft', customer).expect(403);
+
     const unrelated = await send(
       foreign,
       outsider,
@@ -545,6 +636,7 @@ void test(
     assert.deepEqual(unsourced.citations, []);
     assert.equal(unsourced.needsHuman, true);
     assert.match(unsourced.text, /Уточните/u);
+    assert.equal((await job(unrelated.id)).result.template, 'no-evidence');
     await stopWorker(retryWorker);
 
     const stubKey = 'local-integration-test';
@@ -569,6 +661,58 @@ void test(
       ['payment-card'],
     );
     assert.equal((await job(payment.id)).attempts, 2);
+
+    const openAiOrder = await ticket(customer, 1042);
+    const earlier = await send(openAiOrder, agent, 'Уточняем детали доставки.');
+    const partial = await send(openAiOrder, customer, noSearchQuestion);
+    const partialDraft = await awaitDraft(openAiOrder, partial);
+    assert.match(partialDraft.text, /Заказ №1042 отправлен/u);
+    assert.match(
+      partialDraft.text,
+      /Срок доставки оператор проверит отдельно/u,
+    );
+    assert.deepEqual(partialDraft.citations, []);
+    assert.equal(partialDraft.needsHuman, true);
+    assert.equal(toolCalls.get(partial.id), 1);
+    assert.equal(orderRequests.length, 2);
+    assert.equal(orderRequests[0].tools[0].function.name, 'getOrderStatus');
+    const firstInput = JSON.parse(orderRequests[0].messages[1].content);
+    assert.equal(firstInput.linkedOrderNumber, 1042);
+    assert.deepEqual(firstInput.history, [
+      { authorRole: 'agent', text: earlier.text },
+    ]);
+    assert.deepEqual(firstInput.sources, []);
+    assert.equal(orderRequests[1].tools, undefined);
+    assert.deepEqual(orderRequests[1].messages.at(-1), {
+      role: 'tool',
+      tool_call_id: 'call_order_from_provider',
+      content: JSON.stringify({ orderNumber: 1042, status: 'shipped' }),
+    });
+
+    const refused = await send(foreign, outsider, refusedQuestion);
+    const refusalDraft = await awaitDraft(foreign, refused);
+    assert.equal(refusalDraft.needsHuman, true);
+    assert.match(refusalDraft.text, /Оператор проверит обращение/u);
+    assert.equal((await job(refused.id)).result.template, 'model-refusal');
+
+    const ungrounded = await send(openAiOrder, customer, ungroundedQuestion);
+    const ungroundedDraft = await awaitDraft(openAiOrder, ungrounded);
+    assert.doesNotMatch(ungroundedDraft.text, /отправлен/u);
+    assert.equal(ungroundedDraft.needsHuman, true);
+    assert.equal(toolCalls.get(ungrounded.id), undefined);
+    assert.equal(
+      (await job(ungrounded.id)).result.template,
+      'order-status-unverified',
+    );
+
+    const invalidJson = await send(foreign, outsider, invalidJsonQuestion);
+    await eventually(async () => {
+      const failed = await job(invalidJson.id);
+      assert.equal(failed?.status, 'failed');
+      assert.equal(failed.attempts, 3);
+      assert.equal(failed.failure_code, 'Invalid provider draft');
+    });
+    await get(foreign.path + '/draft', agent).expect(200, { draft: null });
 
     providerFailures = 3;
     const unavailable = await send(

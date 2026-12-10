@@ -327,24 +327,4 @@ describe('OpenAI assistant turns', () => {
     ).rejects.toThrow('Invalid provider draft');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
-
-  it('keeps the existing draft request compatible with providers returning just text and citation IDs', async () => {
-    const draft = { text: shipping.text, citationIds: [shipping.sourceId] };
-    fetchMock.mockResolvedValueOnce(
-      completion({ content: JSON.stringify(draft) }),
-    );
-    const { linkedOrderNumber, ...input } = context;
-    await expect(
-      model.draft({
-        ...input,
-        order: { orderNumber: linkedOrderNumber!, status: 'shipped' },
-      }),
-    ).resolves.toEqual(draft);
-    const request = requestBody(0);
-    expect(request).not.toHaveProperty('tools');
-    expect(request.response_format.json_schema.schema.required).toEqual([
-      'text',
-      'citationIds',
-    ]);
-  });
 });

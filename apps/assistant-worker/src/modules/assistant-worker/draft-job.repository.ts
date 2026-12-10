@@ -24,6 +24,7 @@ interface DraftJobRow {
 }
 
 const defaultLeaseDurationMs = 30_000;
+export const maxDraftJobAttempts = 3;
 
 @Injectable()
 export class DraftJobRepository {
@@ -38,7 +39,7 @@ export class DraftJobRepository {
       await manager.query(
         `WITH expired AS (
            SELECT source_message_id FROM ai.draft_jobs
-            WHERE status = 'processing' AND attempts >= 3
+            WHERE status = 'processing' AND attempts >= $1
               AND lease_expires_at <= clock_timestamp()
             LIMIT 50
             FOR UPDATE SKIP LOCKED
@@ -49,15 +50,16 @@ export class DraftJobRepository {
                 lease_expires_at = NULL,
                 updated_at = clock_timestamp()
           WHERE source_message_id IN (SELECT source_message_id FROM expired)`,
+        [maxDraftJobAttempts],
       );
 
       const rows = await manager.query<DraftJobRow[]>(
         `WITH candidate AS (
            SELECT source_message_id
              FROM ai.draft_jobs
-            WHERE (status = 'pending' AND attempts < 3 AND available_at <= clock_timestamp())
+             WHERE (status = 'pending' AND attempts < $3 AND available_at <= clock_timestamp())
                OR (status = 'processing'
-                   AND attempts < 3
+                   AND attempts < $3
                    AND lease_expires_at <= clock_timestamp())
             ORDER BY available_at, created_at, source_message_id
             LIMIT 1
@@ -78,7 +80,11 @@ export class DraftJobRepository {
                    job.attempts,
                    job.payload
          ) SELECT * FROM claimed`,
-        [leaseToken, Math.max(1, Math.trunc(leaseDurationMs))],
+        [
+          leaseToken,
+          Math.max(1, Math.trunc(leaseDurationMs)),
+          maxDraftJobAttempts,
+        ],
       );
       return rows[0] ?? null;
     });
@@ -155,11 +161,11 @@ export class DraftJobRepository {
     const rows = await db.query<{ source_message_id: string }[]>(
       `WITH failed AS (UPDATE ai.draft_jobs
           SET status = CASE
-                WHEN $3::boolean AND attempts < 3 THEN 'pending'
+                WHEN $3::boolean AND attempts < $5 THEN 'pending'
                 ELSE 'failed'
               END,
               available_at = CASE
-                WHEN $3::boolean AND attempts < 3 THEN
+                WHEN $3::boolean AND attempts < $5 THEN
                   clock_timestamp() +
                     (CASE attempts WHEN 1 THEN 1000 WHEN 2 THEN 2500 ELSE 5000 END
                      * interval '1 millisecond')
@@ -174,7 +180,13 @@ export class DraftJobRepository {
           AND lease_token = $2
           AND lease_expires_at > clock_timestamp()
        RETURNING source_message_id) SELECT source_message_id FROM failed`,
-      [job.sourceMessageId, job.leaseToken, retryable, code],
+      [
+        job.sourceMessageId,
+        job.leaseToken,
+        retryable,
+        code,
+        maxDraftJobAttempts,
+      ],
     );
     return rows.length > 0;
   }

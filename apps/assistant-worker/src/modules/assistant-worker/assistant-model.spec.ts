@@ -1,5 +1,6 @@
 import {
   FixtureAssistantModel,
+  reportsOrderStatus,
   validateDraft,
   validateOrderStatusArguments,
   type AssistantTurnInput,
@@ -27,6 +28,15 @@ describe('assistant drafting', () => {
     );
   });
 
+  it.each([
+    ['Ваш заказ №1042 отправлен.', true],
+    ['Your order #1042 is still processing.', true],
+    ['Если заказ доставлен, его можно вернуть в течение 14 дней.', false],
+    ['Delivery takes two days after the order is shipped.', false],
+  ])('distinguishes a concrete status from a policy in %s', (text, claim) => {
+    expect(reportsOrderStatus(text)).toBe(claim);
+  });
+
   it('rejects invented and repeated citations', () => {
     const draft = {
       text: 'Please contact support.',
@@ -38,6 +48,9 @@ describe('assistant drafting', () => {
     expect(validateDraft(draft, sources).citations).toEqual([
       { sourceId: 'delivery', title: 'Delivery', excerpt: 'A rule' },
     ]);
+    expect(
+      validateDraft({ ...draft, citationIds: [] }, sources).citations,
+    ).toEqual([]);
     expect(() =>
       validateDraft({ ...draft, citationIds: ['invented'] }, sources),
     ).toThrow('Invalid draft citations');
@@ -50,9 +63,8 @@ describe('assistant drafting', () => {
   });
 
   it('uses the return policy when a return question mentions an order', async () => {
-    const model = new FixtureAssistantModel();
     await expect(
-      model.draft({
+      model.startTurn({
         question: 'Как оформить возврат заказа №1042?',
         ticket: { subject: 'Возврат', description: '' },
         history: [],
@@ -73,11 +85,15 @@ describe('assistant drafting', () => {
             text: 'Возврат возможен в течение 14 дней.',
           },
         ],
-        order: null,
+        linkedOrderNumber: 1042,
       }),
     ).resolves.toEqual({
-      text: 'Возврат возможен в течение 14 дней.',
-      citationIds: ['returns-window'],
+      kind: 'draft',
+      draft: {
+        text: 'Возврат возможен в течение 14 дней.',
+        citationIds: ['returns-window'],
+        needsHuman: false,
+      },
     });
   });
 });
