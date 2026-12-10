@@ -10,6 +10,7 @@ import {
 } from '@support-desk/contracts';
 import type { AppConfig } from '../../config/env.schema';
 import { AssistantFailure } from './assistant-model';
+import { externalRequestSignal } from './draft-attempt';
 import type { DraftJob } from './draft-job.repository';
 
 @Injectable()
@@ -22,7 +23,10 @@ export class SupportClient {
     this.token = config.get('ASSISTANT_API_TOKEN', { infer: true });
   }
 
-  async context(job: DraftJob): Promise<AssistantTicketContext> {
+  async context(
+    job: DraftJob,
+    signal?: AbortSignal,
+  ): Promise<AssistantTicketContext> {
     const url = new URL(
       `/internal/assistant/tickets/${job.ticketId}/context`,
       this.baseUrl,
@@ -32,7 +36,7 @@ export class SupportClient {
       const response = await fetch(url, {
         headers: { Authorization: this.authorization },
         redirect: 'error',
-        signal: AbortSignal.timeout(3_000),
+        signal: externalRequestSignal(3_000, signal),
       });
       if (!response.ok) {
         await response.body?.cancel();
@@ -66,12 +70,13 @@ export class SupportClient {
   async orderStatus(
     job: DraftJob,
     orderNumber: number,
+    signal?: AbortSignal,
   ): Promise<OrderToolResult> {
     const client = new Client({
       name: 'support-desk-assistant-worker',
       version: '1.0.0',
     });
-    const timeout = AbortSignal.timeout(5_000);
+    const timeout = externalRequestSignal(5_000, signal);
     const transport = new StreamableHTTPClientTransport(
       new URL('/internal/assistant/mcp', this.baseUrl),
       {

@@ -11,17 +11,10 @@ export type DraftJob = {
   sourceMessageId: string;
   ticketId: string;
   leaseToken: string;
+  leaseRemainingMs: number;
   attempts: number;
   payload: KafkaMessageCreated['payload'];
 };
-
-interface DraftJobRow {
-  sourceMessageId: string;
-  ticketId: string;
-  leaseToken: string;
-  attempts: number;
-  payload: KafkaMessageCreated['payload'];
-}
 
 const defaultLeaseDurationMs = 30_000;
 export const maxDraftJobAttempts = 3;
@@ -53,7 +46,7 @@ export class DraftJobRepository {
         [maxDraftJobAttempts],
       );
 
-      const rows = await manager.query<DraftJobRow[]>(
+      const rows = await manager.query<DraftJob[]>(
         `WITH candidate AS (
            SELECT source_message_id
              FROM ai.draft_jobs
@@ -77,6 +70,7 @@ export class DraftJobRepository {
          RETURNING job.source_message_id AS "sourceMessageId",
                    job.ticket_id AS "ticketId",
                    job.lease_token AS "leaseToken",
+                   GREATEST(0, floor(EXTRACT(EPOCH FROM (job.lease_expires_at - clock_timestamp())) * 1000))::int AS "leaseRemainingMs",
                    job.attempts,
                    job.payload
          ) SELECT * FROM claimed`,

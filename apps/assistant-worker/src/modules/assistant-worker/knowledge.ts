@@ -89,9 +89,16 @@ export async function indexFixturePolicies(
 export class KnowledgeRepository {
   constructor(private readonly pg: PgService) {}
 
-  async find(model: AssistantModel, question: string): Promise<PolicySource[]> {
-    const embedding = await model.embed(question);
+  async find(
+    model: AssistantModel,
+    question: string,
+    signal?: AbortSignal,
+  ): Promise<PolicySource[]> {
+    signal?.throwIfAborted();
+    const embedding = await model.embed(question, signal);
+    signal?.throwIfAborted();
     const db = await this.pg.getDataSource();
+    signal?.throwIfAborted();
     return db.query<PolicySource[]>(
       `SELECT source_id AS "sourceId", title, content AS text
        FROM ai.chunks

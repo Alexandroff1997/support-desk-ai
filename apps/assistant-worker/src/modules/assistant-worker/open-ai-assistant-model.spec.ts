@@ -35,16 +35,23 @@ const toolMessage = {
   tool_calls: [toolCall],
 };
 
-function completion(message: object, finishReason = 'stop') {
-  return Response.json({ choices: [{ finish_reason: finishReason, message }] });
+function completion(message: object, finishReason = 'stop', model?: string) {
+  return Response.json({
+    model,
+    choices: [{ finish_reason: finishReason, message }],
+  });
 }
 
-function finalDraft(value: unknown) {
-  return completion({
-    role: 'assistant',
-    content: JSON.stringify(value),
-    refusal: null,
-  });
+function finalDraft(value: unknown, model?: string) {
+  return completion(
+    {
+      role: 'assistant',
+      content: JSON.stringify(value),
+      refusal: null,
+    },
+    'stop',
+    model,
+  );
 }
 
 describe('OpenAI assistant turns', () => {
@@ -73,10 +80,13 @@ describe('OpenAI assistant turns', () => {
   }
 
   it('returns a validated draft and sends the context as data beside one strict tool', async () => {
-    fetchMock.mockResolvedValueOnce(finalDraft(policyDraft));
+    fetchMock.mockResolvedValueOnce(
+      finalDraft(policyDraft, 'fixture-chat-2026-12-11'),
+    );
     const input = { ...context, question: 'Сколько обычно занимает доставка?' };
     await expect(model.startTurn(input)).resolves.toEqual({
       kind: 'draft',
+      model: 'fixture-chat-2026-12-11',
       draft: policyDraft,
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -150,7 +160,7 @@ describe('OpenAI assistant turns', () => {
     if (turn.kind !== 'toolCall') throw new Error('Expected a tool call');
     await expect(
       model.finishTurn(context, { turn, toolCallId: toolCall.id, result }),
-    ).resolves.toEqual(draft);
+    ).resolves.toEqual({ draft, model: 'fixture-chat' });
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
     const first = requestBody(0);
@@ -301,7 +311,26 @@ describe('OpenAI assistant turns', () => {
         toolCallId: toolCall.id,
         result: { orderNumber: 1048, status: 'processing' },
       }),
-    ).resolves.toEqual(draft);
+    ).resolves.toEqual({ draft, model: 'fixture-chat' });
+  });
+
+  it('aborts a delayed provider request when the attempt signal is cancelled', async () => {
+    fetchMock.mockImplementationOnce(
+      (_url, options) =>
+        new Promise((_resolve, reject) => {
+          const signal = options?.signal;
+          signal?.addEventListener('abort', () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    );
+    const attempt = new AbortController();
+    const expected = expect(
+      model.startTurn(context, attempt.signal),
+    ).rejects.toThrow('Provider unavailable');
+    attempt.abort();
+    await expected;
+    expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true);
   });
 
   it('rejects mismatched continuations and refuses a second tool call', async () => {

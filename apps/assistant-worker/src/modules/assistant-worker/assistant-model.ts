@@ -4,6 +4,7 @@ import {
   type OrderToolResult,
 } from '@support-desk/contracts';
 import { z } from 'zod';
+import { externalRequestSignal } from './draft-attempt';
 
 export const embeddingDimensions = 256;
 const embeddingSchema = z.array(z.number()).length(embeddingDimensions);
@@ -31,7 +32,7 @@ export interface AssistantTurnInput {
 
 export interface AssistantModel {
   readonly embeddingModel: string;
-  embed(text: string): Promise<number[]>;
+  embed(text: string, signal?: AbortSignal): Promise<number[]>;
 }
 
 const draftOutputSchema = z.strictObject({
@@ -42,6 +43,11 @@ const turnDraftOutputSchema = draftOutputSchema.extend({
   needsHuman: z.boolean(),
 });
 export type AssistantTurnDraft = z.infer<typeof turnDraftOutputSchema>;
+
+export interface ModelDraft {
+  draft: AssistantTurnDraft;
+  model: string;
+}
 
 const orderNumberSchema = z.int().min(1).max(2_147_483_647);
 const orderStatusArgumentsSchema = z.strictObject({
@@ -58,8 +64,7 @@ export interface OrderStatusTurn {
   assistantMessage: unknown;
 }
 
-export type AssistantTurn =
-  { kind: 'draft'; draft: AssistantTurnDraft } | OrderStatusTurn;
+export type AssistantTurn = ({ kind: 'draft' } & ModelDraft) | OrderStatusTurn;
 
 export interface OrderStatusContinuation {
   turn: OrderStatusTurn;
@@ -68,11 +73,16 @@ export interface OrderStatusContinuation {
 }
 
 export interface AssistantTurnModel extends AssistantModel {
-  startTurn(input: AssistantTurnInput): Promise<AssistantTurn>;
+  readonly mode: 'fixture' | 'openai';
+  startTurn(
+    input: AssistantTurnInput,
+    signal?: AbortSignal,
+  ): Promise<AssistantTurn>;
   finishTurn(
     input: AssistantTurnInput,
     continuation: OrderStatusContinuation,
-  ): Promise<AssistantTurnDraft>;
+    signal?: AbortSignal,
+  ): Promise<ModelDraft>;
 }
 
 type OrderContext = Pick<AssistantTurnInput, 'question' | 'linkedOrderNumber'>;
@@ -264,6 +274,8 @@ export function reviewDraft(
 }
 
 export class FixtureAssistantModel implements AssistantTurnModel {
+  readonly mode = 'fixture';
+  readonly generationModel = 'fixture-policy-v1';
   readonly embeddingModel = 'fixture-policy-v1';
 
   policyEmbedding(topic: string): number[] {
@@ -293,6 +305,7 @@ export class FixtureAssistantModel implements AssistantTurnModel {
       const source = policy ? policy.source : sources[0];
       return Promise.resolve({
         kind: 'draft',
+        model: this.generationModel,
         draft: { ...fixtureDraft(source), needsHuman: !source },
       });
     }
@@ -301,6 +314,7 @@ export class FixtureAssistantModel implements AssistantTurnModel {
     if (orderNumber === null) {
       return Promise.resolve({
         kind: 'draft',
+        model: this.generationModel,
         draft: reviewDraft(
           policy?.source,
           'Уточните, пожалуйста, номер заказа.',
@@ -324,19 +338,22 @@ export class FixtureAssistantModel implements AssistantTurnModel {
   async finishTurn(
     input: AssistantTurnInput,
     continuation: OrderStatusContinuation,
-  ): Promise<AssistantTurnDraft> {
+  ): Promise<ModelDraft> {
     const result = validateOrderStatusContinuation(input, continuation);
     const policy = requestedPolicy(input);
     const notFound = 'code' in result;
     const missingPolicy = policy !== undefined && policy.source === undefined;
     return {
-      ...fixtureDraft(
-        policy?.source,
-        orderStatusText(result),
-        notFound ? 'Уточните, пожалуйста, номер заказа.' : '',
-        missingPolicy ? policy.reviewText : '',
-      ),
-      needsHuman: notFound || missingPolicy,
+      model: this.generationModel,
+      draft: {
+        ...fixtureDraft(
+          policy?.source,
+          orderStatusText(result),
+          notFound ? 'Уточните, пожалуйста, номер заказа.' : '',
+          missingPolicy ? policy.reviewText : '',
+        ),
+        needsHuman: notFound || missingPolicy,
+      },
     };
   }
 }
@@ -394,6 +411,7 @@ const openAiChoiceSchema = z.object({
   message: openAiAssistantMessageSchema,
 });
 const openAiTurnResponseSchema = z.object({
+  model: z.string().trim().min(1).optional(),
   choices: z.tuple([openAiChoiceSchema]),
 });
 const openAiOrderMessageSchema = openAiAssistantMessageSchema.extend({
@@ -439,7 +457,7 @@ function parseProviderJson(
   }
 }
 
-function readOpenAiChoice(response: unknown): OpenAiChoice {
+function readOpenAiChoice(response: unknown) {
   const parsed = openAiTurnResponseSchema.safeParse(response);
   if (!parsed.success)
     throw new AssistantFailure('Invalid provider draft', true);
@@ -453,7 +471,7 @@ function readOpenAiChoice(response: unknown): OpenAiChoice {
   if (choice.message.function_call != null) {
     throw new AssistantFailure('Invalid provider draft', true);
   }
-  return choice;
+  return { choice, model: parsed.data.model };
 }
 
 function readOpenAiOrderTurn(
@@ -501,6 +519,7 @@ function readOpenAiTurnDraft(
 }
 
 export class OpenAiAssistantModel implements AssistantTurnModel {
+  readonly mode = 'openai';
   readonly embeddingModel = 'text-embedding-3-small:256';
 
   constructor(
@@ -509,12 +528,16 @@ export class OpenAiAssistantModel implements AssistantTurnModel {
     private readonly baseUrl: string,
   ) {}
 
-  async embed(text: string): Promise<number[]> {
-    const response = await this.post('embeddings', {
-      model: 'text-embedding-3-small',
-      dimensions: embeddingDimensions,
-      input: text,
-    });
+  async embed(text: string, signal?: AbortSignal): Promise<number[]> {
+    const response = await this.post(
+      'embeddings',
+      {
+        model: 'text-embedding-3-small',
+        dimensions: embeddingDimensions,
+        input: text,
+      },
+      signal,
+    );
     const parsed = z
       .object({
         data: z.array(z.object({ embedding: embeddingSchema })).length(1),
@@ -528,57 +551,85 @@ export class OpenAiAssistantModel implements AssistantTurnModel {
     return parsed.data.data[0].embedding;
   }
 
-  async startTurn(input: AssistantTurnInput): Promise<AssistantTurn> {
-    const choice = readOpenAiChoice(
-      await this.complete(promptMessages(turnDraftInstructions, input), true),
+  async startTurn(
+    input: AssistantTurnInput,
+    signal?: AbortSignal,
+  ): Promise<AssistantTurn> {
+    const { choice, model } = readOpenAiChoice(
+      await this.complete(
+        promptMessages(turnDraftInstructions, input),
+        signal,
+        true,
+      ),
     );
     if (choice.finish_reason === 'tool_calls')
       return readOpenAiOrderTurn(choice.message, input);
-    return { kind: 'draft', draft: readOpenAiTurnDraft(choice, input.sources) };
+    return {
+      kind: 'draft',
+      draft: readOpenAiTurnDraft(choice, input.sources),
+      model: model ?? this.model,
+    };
   }
 
   async finishTurn(
     input: AssistantTurnInput,
     continuation: OrderStatusContinuation,
-  ): Promise<AssistantTurnDraft> {
+    signal?: AbortSignal,
+  ): Promise<ModelDraft> {
     const result = validateOrderStatusContinuation(input, continuation);
     const { toolCallId, turn } = continuation;
     const original = readOpenAiOrderTurn(turn.assistantMessage, input);
     if (original.call.id !== toolCallId) {
       throw new AssistantFailure('Mismatched order tool call ID', false);
     }
-    const response = await this.complete([
-      ...promptMessages(turnDraftInstructions, input),
-      original.assistantMessage,
-      {
-        role: 'tool',
-        tool_call_id: toolCallId,
-        content: JSON.stringify(result),
-      },
-    ]);
-    return readOpenAiTurnDraft(readOpenAiChoice(response), input.sources);
+    const response = await this.complete(
+      [
+        ...promptMessages(turnDraftInstructions, input),
+        original.assistantMessage,
+        {
+          role: 'tool',
+          tool_call_id: toolCallId,
+          content: JSON.stringify(result),
+        },
+      ],
+      signal,
+    );
+    const { choice, model } = readOpenAiChoice(response);
+    return {
+      draft: readOpenAiTurnDraft(choice, input.sources),
+      model: model ?? this.model,
+    };
   }
 
   private complete(
     messages: OpenAiChatMessage[],
+    signal?: AbortSignal,
     allowOrderStatus = false,
   ): Promise<unknown> {
-    return this.post('chat/completions', {
-      model: this.model,
-      max_completion_tokens: 900,
-      response_format: turnDraftResponseFormat,
-      messages,
-      ...(allowOrderStatus
-        ? {
-            tools: [orderStatusTool],
-            tool_choice: 'auto',
-            parallel_tool_calls: false,
-          }
-        : {}),
-    });
+    return this.post(
+      'chat/completions',
+      {
+        model: this.model,
+        max_completion_tokens: 900,
+        response_format: turnDraftResponseFormat,
+        messages,
+        ...(allowOrderStatus
+          ? {
+              tools: [orderStatusTool],
+              tool_choice: 'auto',
+              parallel_tool_calls: false,
+            }
+          : {}),
+      },
+      signal,
+    );
   }
 
-  private async post(path: string, body: object): Promise<unknown> {
+  private async post(
+    path: string,
+    body: object,
+    signal?: AbortSignal,
+  ): Promise<unknown> {
     try {
       const response = await fetch(new URL(path, this.baseUrl), {
         method: 'POST',
@@ -588,7 +639,7 @@ export class OpenAiAssistantModel implements AssistantTurnModel {
         },
         body: JSON.stringify(body),
         redirect: 'error',
-        signal: AbortSignal.timeout(5_000),
+        signal: externalRequestSignal(5_000, signal),
       });
       if (!response.ok) {
         await response.body?.cancel();

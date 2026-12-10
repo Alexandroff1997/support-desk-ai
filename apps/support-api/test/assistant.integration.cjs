@@ -245,6 +245,10 @@ void test(
     const refusedQuestion = 'Проверьте условия гарантии.';
     const ungroundedQuestion = 'Есть новости по заказу №1042?';
     const invalidJsonQuestion = 'Что делать, если оплата отклонена?';
+    const delayedQuestion = 'Как оплатить заказ картой?';
+    let delayedGenerationCount = 0;
+    let delayedResponse;
+    let releaseDelayedResponse;
     const orderRequests = [];
     const provider = createServer(async (req, res) => {
       try {
@@ -296,6 +300,24 @@ void test(
             });
           } else if (question === invalidJsonQuestion) {
             message.content = '{broken';
+          } else if (question === delayedQuestion) {
+            const attempt = ++delayedGenerationCount;
+            if (attempt === 1) {
+              delayedResponse = res;
+              await new Promise((resolve) => {
+                releaseDelayedResponse = resolve;
+                res.once('close', resolve);
+              });
+              if (res.destroyed) return;
+            }
+            message.content = JSON.stringify({
+              text:
+                attempt === 1
+                  ? 'Поздний черновик.'
+                  : 'Проверьте лимит карты в приложении банка.',
+              citationIds: ['payment-card'],
+              needsHuman: false,
+            });
           } else {
             message.content = JSON.stringify({
               text: 'Проверьте лимит карты и подтверждение в приложении банка.',
@@ -303,7 +325,10 @@ void test(
               needsHuman: false,
             });
           }
-          result = { choices: [{ finish_reason: finishReason, message }] };
+          result = {
+            model: 'fixture-chat-2026-12-11',
+            choices: [{ finish_reason: finishReason, message }],
+          };
         }
         res
           .writeHead(200, { 'Content-Type': 'application/json' })
@@ -424,6 +449,23 @@ void test(
       });
     }
 
+    async function assertSinglePublication(message, draftId) {
+      await eventually(async () => {
+        const drafts = await aiDb.query(
+          'SELECT id FROM ai.drafts WHERE source_message_id = $1',
+          [message.id],
+        );
+        assert.deepEqual(drafts, [{ id: draftId }]);
+        const outbox = await aiDb.query(
+          "SELECT payload->'payload'->>'id' AS id, published_at FROM ai.draft_outbox WHERE payload->'payload'->>'sourceMessageId' = $1",
+          [message.id],
+        );
+        assert.equal(outbox.length, 1);
+        assert.equal(outbox[0].id, draftId);
+        assert.ok(outbox[0].published_at);
+      });
+    }
+
     const owned = await ticket(customer, 1042);
     const trigger = await send(
       owned,
@@ -496,12 +538,28 @@ void test(
     assert.equal(draft.triggerSeq, trigger.seq);
     assert.equal(draft.needsHuman, false);
     assert.ok(draft.citations.every(({ excerpt }) => excerpt?.length));
-    assert.equal((await job(trigger.id)).attempts, 2);
+    const completed = await job(trigger.id);
+    assert.equal(completed.attempts, 2);
     assert.equal(toolCalls.get(trigger.id), 1);
-    assert.deepEqual((await job(trigger.id)).result.order, {
+    assert.deepEqual(completed.result.order, {
       orderNumber: 1042,
       status: 'shipped',
     });
+    assert.equal(completed.result.mode, 'fixture');
+    assert.equal(completed.result.model, 'fixture-policy-v1');
+    assert.equal(completed.result.embeddingModel, 'fixture-policy-v1');
+    assert.equal(completed.result.origin, 'model');
+    assert.ok(completed.result.sourceIds.includes('shipping-times'));
+    assert.deepEqual(completed.result.citedSourceIds, ['shipping-times']);
+    assert.deepEqual(completed.result.tool, {
+      name: 'getOrderStatus',
+      outcome: 'success',
+    });
+    assert.ok(
+      Number.isInteger(completed.result.durationMs) &&
+        completed.result.durationMs >= 0 &&
+        completed.result.durationMs < 24_000,
+    );
     await get(owned.path + '/draft', customer).expect(403);
 
     const draftOutbox = await eventually(async () => {
@@ -513,6 +571,31 @@ void test(
       return row;
     });
     await producer.connect();
+    const [messageOutbox] = await apiDb.query(
+      "SELECT payload FROM support.outbox WHERE topic = $1 AND payload->'payload'->>'id' = $2",
+      [kafkaTopics.messageCreated, trigger.id],
+    );
+    const replay = { ...messageOutbox.payload, eventId: randomUUID() };
+    await producer.send({
+      topic: kafkaTopics.messageCreated,
+      messages: [messageOutbox.payload, replay].map((payload) => ({
+        key: owned.id,
+        value: JSON.stringify(payload),
+      })),
+    });
+    await eventually(async () => {
+      assert.equal(
+        (
+          await aiDb.query(
+            'SELECT event_id FROM ai.kafka_inbox WHERE event_id = $1',
+            [replay.eventId],
+          )
+        ).length,
+        1,
+      );
+    });
+    await assertSinglePublication(trigger, draft.id);
+    assert.equal(toolCalls.get(trigger.id), 1);
     const produce = (payload) =>
       producer.send({
         topic: kafkaTopics.draftReady,
@@ -588,6 +671,7 @@ void test(
     assert.equal(statusDraft.needsHuman, false);
     assert.equal((await job(retryTool.id)).attempts, 2);
     assert.equal(toolCalls.get(retryTool.id), 2);
+    await assertSinglePublication(retryTool, statusDraft.id);
 
     const missing = await send(foreign, outsider, 'Где моя посылка?');
     const missingDraft = await awaitDraft(foreign, missing);
@@ -623,6 +707,12 @@ void test(
     const unavailableJob = await job(unavailableTool.id);
     assert.equal(unavailableJob.attempts, 3);
     assert.equal(unavailableJob.result.origin, 'template');
+    assert.equal(unavailableJob.result.model, null);
+    assert.equal(unavailableJob.result.embeddingModel, 'fixture-policy-v1');
+    assert.deepEqual(unavailableJob.result.tool, {
+      name: 'getOrderStatus',
+      outcome: 'unavailable',
+    });
     assert.equal(unavailableJob.result.template, 'order-tool-unavailable');
     assert.equal(toolCalls.get(unavailableTool.id), 3);
     await get(unavailableTicket.path + '/draft', customer).expect(403);
@@ -650,17 +740,24 @@ void test(
       'Почему не проходит оплата картой?',
     );
     providerFailures = 1;
-    await startWorker({
+    const openAiEnv = {
       AI_MODE: 'openai',
       OPENAI_API_KEY: stubKey,
       AI_OPENAI_BASE_URL: providerUrl + '/v1/',
-    });
+      AI_OPENAI_MODEL: 'fixture-chat',
+    };
+    const openAiWorker = await startWorker(openAiEnv);
     const paymentDraft = await awaitDraft(foreign, payment);
     assert.deepEqual(
       paymentDraft.citations.map((citation) => citation.sourceId),
       ['payment-card'],
     );
     assert.equal((await job(payment.id)).attempts, 2);
+    const paymentTrace = (await job(payment.id)).result;
+    assert.equal(paymentTrace.mode, 'openai');
+    assert.equal(paymentTrace.model, 'fixture-chat-2026-12-11');
+    assert.equal(paymentTrace.embeddingModel, 'text-embedding-3-small:256');
+    assert.equal(paymentTrace.tool, null);
 
     const openAiOrder = await ticket(customer, 1042);
     const earlier = await send(openAiOrder, agent, 'Уточняем детали доставки.');
@@ -713,6 +810,29 @@ void test(
       assert.equal(failed.failure_code, 'Invalid provider draft');
     });
     await get(foreign.path + '/draft', agent).expect(200, { draft: null });
+
+    const delayedTicket = await ticket(customer);
+    const delayed = await send(delayedTicket, customer, delayedQuestion);
+    await eventually(() => assert.ok(releaseDelayedResponse));
+    try {
+      const firstAttempt = await job(delayed.id);
+      assert.equal(firstAttempt.attempts, 1);
+      assert.equal(firstAttempt.status, 'processing');
+      await aiDb.query(
+        "UPDATE ai.draft_jobs SET lease_expires_at = clock_timestamp() - interval '1 second' WHERE source_message_id = $1",
+        [delayed.id],
+      );
+      await startWorker(openAiEnv);
+      await eventually(() => assert.equal(delayedGenerationCount, 2));
+      assert.equal(delayedResponse.destroyed, false);
+    } finally {
+      releaseDelayedResponse?.();
+    }
+    const replacement = await awaitDraft(delayedTicket, delayed);
+    await stopWorker(openAiWorker);
+    assert.equal(replacement.text, 'Проверьте лимит карты в приложении банка.');
+    assert.equal((await job(delayed.id)).attempts, 2);
+    await assertSinglePublication(delayed, replacement.id);
 
     providerFailures = 3;
     const unavailable = await send(

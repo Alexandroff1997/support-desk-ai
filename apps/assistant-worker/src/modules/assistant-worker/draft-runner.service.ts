@@ -24,6 +24,7 @@ import {
   type AssistantTurnInput,
 } from './assistant-model';
 import { createAssistantModel } from './configured-model';
+import { DraftAttemptBudget, DraftAttemptTimeout } from './draft-attempt';
 import {
   DraftJobRepository,
   maxDraftJobAttempts,
@@ -45,6 +46,7 @@ const reviewMessages = {
 
 interface GeneratedDraft {
   draft: AssistantTurnDraft;
+  model: string | null;
   order: OrderToolResult | null;
   template?: keyof typeof reviewMessages;
 }
@@ -104,14 +106,19 @@ export class DraftRunnerService
   }
 
   private async process(job: DraftJob): Promise<void> {
+    const attempt = new DraftAttemptBudget(job.leaseRemainingMs);
     try {
-      const context = await this.support.context(job);
+      const context = await attempt.run((signal) =>
+        this.support.context(job, signal),
+      );
       const trigger = context.messages.at(-1);
       if (trigger?.authorRole !== 'customer') {
         throw new AssistantFailure('Trigger is not a customer message', false);
       }
       const question = trigger.text;
-      const sources = await this.knowledge.find(this.model, question);
+      const sources = await attempt.run((signal) =>
+        this.knowledge.find(this.model, question, signal),
+      );
       const input: AssistantTurnInput = {
         question,
         ticket: { subject: context.subject, description: context.description },
@@ -124,7 +131,11 @@ export class DraftRunnerService
         sources,
         linkedOrderNumber: context.orderNumber,
       };
-      const { draft, order, template } = await this.generate(job, input);
+      const { draft, model, order, template } = await this.generate(
+        job,
+        input,
+        attempt,
+      );
       const { needsHuman, ...output } = draft;
       const generated = validateDraft(output, sources);
       await this.jobs.complete(
@@ -138,9 +149,26 @@ export class DraftRunnerService
         },
         {
           triggerSeq: context.triggerSeq,
-          model: this.model.embeddingModel,
+          mode: this.model.mode,
+          model,
+          embeddingModel: this.model.embeddingModel,
           sourceIds: sources.map((source) => source.sourceId),
+          citedSourceIds: generated.citations.map(
+            (citation) => citation.sourceId,
+          ),
           order,
+          tool:
+            order || template === 'order-tool-unavailable'
+              ? {
+                  name: 'getOrderStatus',
+                  outcome: !order
+                    ? 'unavailable'
+                    : 'status' in order
+                      ? 'success'
+                      : 'not-found',
+                }
+              : null,
+          durationMs: attempt.durationMs,
           origin: template ? 'template' : 'model',
           template,
         },
@@ -149,14 +177,22 @@ export class DraftRunnerService
       const failure =
         error instanceof AssistantFailure
           ? error
-          : new AssistantFailure('Draft processing failed', true);
+          : new AssistantFailure(
+              error instanceof DraftAttemptTimeout
+                ? error.message
+                : 'Draft processing failed',
+              true,
+            );
       await this.jobs.fail(job, failure.code, failure.retryable);
+    } finally {
+      attempt.dispose();
     }
   }
 
   private async generate(
     job: DraftJob,
     input: AssistantTurnInput,
+    attempt: DraftAttemptBudget,
   ): Promise<GeneratedDraft> {
     let order: OrderToolResult | null = null;
     const policy = requestedPolicy(input);
@@ -165,12 +201,15 @@ export class DraftRunnerService
       text = reviewMessages[template],
     ): GeneratedDraft => ({
       draft: reviewDraft(policy?.source, text, order),
+      model: null,
       order,
       template,
     });
 
     try {
-      const turn = await this.model.startTurn(input);
+      const turn = await attempt.run((signal) =>
+        this.model.startTurn(input, signal),
+      );
       if (turn.kind === 'draft') {
         if (isOrderStatusQuestion(input.question)) {
           return review(
@@ -182,7 +221,7 @@ export class DraftRunnerService
         if (reportsOrderStatus(turn.draft.text))
           return review('order-status-unverified');
         if (turn.draft.citationIds.length === 0) return review('no-evidence');
-        return { order, draft: turn.draft };
+        return { order, draft: turn.draft, model: turn.model };
       }
 
       const { orderNumber } = validateOrderStatusArguments(
@@ -190,24 +229,33 @@ export class DraftRunnerService
         input,
       );
       try {
-        order = await this.support.orderStatus(job, orderNumber);
+        order = await attempt.run((signal) =>
+          this.support.orderStatus(job, orderNumber, signal),
+        );
       } catch (error) {
         if (
-          error instanceof AssistantFailure &&
-          error.retryable &&
+          (error instanceof DraftAttemptTimeout ||
+            (error instanceof AssistantFailure && error.retryable)) &&
           job.attempts >= maxDraftJobAttempts
         ) {
           return review('order-tool-unavailable');
         }
         throw error;
       }
-      if ('code' in order) return review('order-not-found');
+      const result = order;
+      if ('code' in result) return review('order-not-found');
 
-      const draft = await this.model.finishTurn(input, {
-        turn,
-        toolCallId: turn.call.id,
-        result: order,
-      });
+      const { draft, model } = await attempt.run((signal) =>
+        this.model.finishTurn(
+          input,
+          {
+            turn,
+            toolCallId: turn.call.id,
+            result,
+          },
+          signal,
+        ),
+      );
       if (
         policy &&
         (!policy.source || !draft.citationIds.includes(policy.source.sourceId))
@@ -217,7 +265,7 @@ export class DraftRunnerService
           policy.source ? '' : policy.reviewText,
         );
       }
-      return { order, draft };
+      return { order, draft, model };
     } catch (error) {
       if (error instanceof AssistantFailure) {
         if (error.code === providerDraftRefused) return review('model-refusal');

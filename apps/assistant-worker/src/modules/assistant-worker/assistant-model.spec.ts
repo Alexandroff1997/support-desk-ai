@@ -89,6 +89,7 @@ describe('assistant drafting', () => {
       }),
     ).resolves.toEqual({
       kind: 'draft',
+      model: 'fixture-policy-v1',
       draft: {
         text: 'Возврат возможен в течение 14 дней.',
         citationIds: ['returns-window'],
@@ -159,6 +160,7 @@ describe('fixture model turns', () => {
         ),
       ).resolves.toEqual({
         kind: 'draft',
+        model: 'fixture-policy-v1',
         draft: {
           text: source.text,
           citationIds: [source.sourceId],
@@ -216,6 +218,7 @@ describe('fixture model turns', () => {
       await expect(model.startTurn(context(question, linked))).resolves.toEqual(
         {
           kind: 'draft',
+          model: 'fixture-policy-v1',
           draft: {
             text: expect.stringContaining('номер заказа'),
             citationIds: [],
@@ -248,9 +251,12 @@ describe('fixture model turns', () => {
           result: { orderNumber, status },
         }),
       ).resolves.toEqual({
-        text: `Заказ №${orderNumber} ${text}.\n\n${shippingTimes.text}`,
-        citationIds: ['shipping-times'],
-        needsHuman: false,
+        model: 'fixture-policy-v1',
+        draft: {
+          text: `Заказ №${orderNumber} ${text}.\n\n${shippingTimes.text}`,
+          citationIds: ['shipping-times'],
+          needsHuman: false,
+        },
       });
     },
   );
@@ -266,9 +272,12 @@ describe('fixture model turns', () => {
         result: { orderNumber: 1042, status: 'shipped' },
       }),
     ).resolves.toEqual({
-      text: 'Заказ №1042 отправлен.',
-      citationIds: [],
-      needsHuman: false,
+      model: 'fixture-policy-v1',
+      draft: {
+        text: 'Заказ №1042 отправлен.',
+        citationIds: [],
+        needsHuman: false,
+      },
     });
   });
 
@@ -280,7 +289,7 @@ describe('fixture model turns', () => {
     );
     const turn = await model.startTurn(input);
     if (turn.kind !== 'toolCall') throw new Error('Expected a tool call');
-    const draft = await model.finishTurn(input, {
+    const { draft } = await model.finishTurn(input, {
       turn,
       toolCallId: turn.call.id,
       result: { code: 'ORDER_NOT_FOUND' },
