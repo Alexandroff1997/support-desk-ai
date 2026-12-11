@@ -337,6 +337,7 @@ test('validates versioned Kafka messages with payloads that omit ticketId', () =
 test('validates socket event names, subscriptions, acknowledgements, and full payloads', () => {
   assert.deepEqual(contracts.socketEvents, {
     subscribe: 'ticket.subscribe',
+    ticketStatusChanged: 'ticket.status_changed',
     messageCreated: 'message.created',
     draftUpdated: 'draft.updated',
   });

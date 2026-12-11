@@ -1,8 +1,10 @@
-name: CI
+name: CI/CD
 
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -227,3 +229,77 @@ jobs:
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: pnpm lint:commits --from "$PR_BASE_SHA" --to "$PR_HEAD_SHA" --verbose
+
+  production-smoke:
+    name: Check production containers
+    if: github.event_name == 'pull_request'
+    uses: ./.github/workflows/production-images.yml
+
+  publish:
+    name: Publish production images
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [install, database]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/production-images.yml
+    with:
+      publish: true
+
+  deploy:
+    name: Deploy to production
+    if: vars.PRODUCTION_ENABLED == 'true'
+    needs: publish
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    concurrency:
+      group: support-desk-production
+      cancel-in-progress: false
+    steps:
+      - name: Check that this release is still current
+        id: revision
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          if [[ "$head_sha" == "$GITHUB_SHA" ]]; then
+            echo 'current=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Skipping deployment because main has advanced.'
+          fi
+
+      - name: Download deployment bundle
+        if: steps.revision.outputs.current == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: production-release
+          path: release
+
+      - name: Apply release on the server
+        if: steps.revision.outputs.current == 'true'
+        shell: bash
+        env:
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          : "${DEPLOY_HOST:?}" "${DEPLOY_USER:?}" "${DEPLOY_SSH_KEY:?}" "${DEPLOY_KNOWN_HOSTS:?}"
+          ssh_dir=$(mktemp -d)
+          trap 'rm -rf -- "$ssh_dir"' EXIT
+          umask 077
+          printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
+          prefix="${GITHUB_SHA}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          tar -C release -czf - . | ssh -T -i "$ssh_dir/key" \
+            -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$ssh_dir/known_hosts" -o ConnectTimeout=15 \
+            -- "$DEPLOY_USER@$DEPLOY_HOST" "
+              set -eu
+              cd /opt/support-desk
+              mkdir -p releases
+              release=\$(mktemp -d \"\$PWD/releases/$prefix.XXXXXX\")
+              tar --no-same-owner -xzpf - -C \"\$release\"
+              bash \"\$release/infra/deploy.sh\" \"\$PWD\"
+            "

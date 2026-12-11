@@ -1,7 +1,9 @@
+import { validateEnv } from '../../config/env.schema';
 import {
   OpenAiAssistantModel,
   type AssistantTurnInput,
 } from './assistant-model';
+import { createAssistantModel } from './configured-model';
 
 const baseUrl = 'https://provider.example.test/v1/';
 const shipping = {
@@ -54,7 +56,7 @@ function finalDraft(value: unknown, model?: string) {
   );
 }
 
-describe('OpenAI assistant turns', () => {
+describe('OpenAI-compatible assistant turns', () => {
   const model = new OpenAiAssistantModel('test-key', 'fixture-chat', baseUrl);
   let fetchMock: jest.SpiedFunction<typeof fetch>;
 
@@ -78,6 +80,91 @@ describe('OpenAI assistant turns', () => {
     });
     return JSON.parse(init.body);
   }
+
+  it.each([
+    [
+      'default',
+      undefined,
+      'openai/text-embedding-3-small',
+      'openai/gpt-4.1-mini',
+    ],
+    [
+      'free',
+      'nvidia/nemotron-3.5-embed-1b:free',
+      'nvidia/nemotron-3.5-embed-1b:free',
+      'meta/muse-ember-1.1:free',
+    ],
+  ])(
+    'uses the OpenRouter key and %s model IDs',
+    async (_name, embeddingConfig, embeddingModel, chatModel) => {
+      const router = createAssistantModel(
+        validateEnv({
+          AI_MODE: 'openrouter',
+          OPENROUTER_API_KEY: 'router-key',
+          AI_OPENROUTER_MODEL: embeddingConfig ? chatModel : undefined,
+          AI_OPENROUTER_EMBEDDING_MODEL: embeddingConfig,
+          AI_OPENAI_BASE_URL: baseUrl,
+        }),
+      );
+      const input = {
+        ...context,
+        question: 'Сколько обычно занимает доставка?',
+      };
+      const embedding = Array.from({ length: 256 }, () => 1);
+      fetchMock
+        .mockResolvedValueOnce(Response.json({ data: [{ embedding }] }))
+        .mockResolvedValueOnce(finalDraft(policyDraft));
+
+      expect(router.mode).toBe('openrouter');
+      expect(router.embeddingModel).toBe(`${embeddingModel}:256`);
+      if (embeddingConfig)
+        expect(router).toMatchObject({ maxCosineDistance: 0.5 });
+      await expect(router.embed(input.question)).resolves.toEqual(embedding);
+      await expect(router.startTurn(input)).resolves.toMatchObject({
+        kind: 'draft',
+        draft: policyDraft,
+      });
+
+      const [embeddingRequest, chatRequest] = fetchMock.mock.calls;
+      expect(embeddingRequest[0]).toEqual(
+        new URL('https://openrouter.ai/api/v1/embeddings'),
+      );
+      expect(embeddingRequest[1]).toMatchObject({
+        headers: { Authorization: 'Bearer router-key' },
+        body: JSON.stringify({
+          model: embeddingModel,
+          dimensions: 256,
+          input: input.question,
+          ...(embeddingConfig ? { input_type: 'search_document' } : {}),
+        }),
+      });
+      expect(chatRequest[0]).toEqual(
+        new URL('https://openrouter.ai/api/v1/chat/completions'),
+      );
+      expect(chatRequest[1]).toMatchObject({
+        headers: { Authorization: 'Bearer router-key' },
+        body: expect.stringContaining(`"model":"${chatModel}"`),
+      });
+      if (embeddingConfig) {
+        expect(chatRequest[1]?.body).toEqual(
+          expect.stringContaining('"reasoning":{"effort":"low"}'),
+        );
+        expect(chatRequest[1]?.body).toEqual(
+          expect.stringContaining('"max_tokens":1600'),
+        );
+      }
+    },
+  );
+
+  it('requires an OpenRouter key when OpenRouter mode is selected', () => {
+    expect(() =>
+      validateEnv({
+        AI_MODE: 'openrouter',
+        OPENAI_API_KEY: 'unused-openai-key',
+        OPENROUTER_API_KEY: ' ',
+      }),
+    ).toThrow('Invalid environment variables: OPENROUTER_API_KEY');
+  });
 
   it('returns a validated draft and sends the context as data beside one strict tool', async () => {
     fetchMock.mockResolvedValueOnce(

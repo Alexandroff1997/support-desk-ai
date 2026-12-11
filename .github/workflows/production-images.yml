@@ -1,0 +1,53 @@
+name: Production images
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build and smoke-test production images
+        run: bash infra/smoke-production.sh
+
+      - name: Publish verified images and assemble deployment bundle
+        if: inputs.publish && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s\n' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          mkdir -p release
+          cp --parents infra/compose.prod.yaml infra/deploy.sh infra/caddy/Caddyfile \
+            infra/kafka/init-topics.sh infra/postgres/bootstrap.sql infra/production.env.example release
+
+          repository=${GITHUB_REPOSITORY,,}
+          for service in api worker web; do
+            image="ghcr.io/$repository-$service"
+            tag="$image:$GITHUB_SHA"
+            docker tag "support-desk-$service:local" "$tag"
+            docker push "$tag"
+            digest=$(docker buildx imagetools inspect "$tag" --format '{{json .Manifest}}' | jq -er '.digest')
+            [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]]
+            printf '%s_IMAGE=%s@%s\n' "${service^^}" "$image" "$digest" >> release/images.env
+          done
+
+      - name: Upload deployment bundle
+        if: inputs.publish && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: production-release
+          path: release/
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 30
