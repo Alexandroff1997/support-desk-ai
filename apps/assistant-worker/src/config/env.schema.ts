@@ -17,12 +17,23 @@ const envSchema = z
     ASSISTANT_API_URL: z
       .url({ protocol: /^https?$/ })
       .default('http://localhost:3001'),
-    AI_MODE: z.enum(['fixture', 'openai']).default('fixture'),
+    AI_MODE: z.enum(['fixture', 'openai', 'openrouter']).default('fixture'),
     OPENAI_API_KEY: z.string().optional(),
     AI_OPENAI_MODEL: z.string().min(1).default('gpt-4.1-mini'),
     AI_OPENAI_BASE_URL: z
       .url({ protocol: /^https?$/ })
       .default('https://api.openai.com/v1/'),
+    OPENROUTER_API_KEY: z.string().trim().optional(),
+    AI_OPENROUTER_MODEL: z
+      .string()
+      .trim()
+      .min(1)
+      .default('openai/gpt-4.1-mini'),
+    AI_OPENROUTER_EMBEDDING_MODEL: z
+      .string()
+      .trim()
+      .min(1)
+      .default('openai/text-embedding-3-small'),
     KAFKA_BROKERS: z
       .string()
       .optional()
@@ -38,6 +49,14 @@ const envSchema = z
     {
       path: ['OPENAI_API_KEY'],
       message: 'Required when AI_MODE is openai',
+    },
+  )
+  .refine(
+    (value) =>
+      value.AI_MODE !== 'openrouter' || Boolean(value.OPENROUTER_API_KEY),
+    {
+      path: ['OPENROUTER_API_KEY'],
+      message: 'Required when AI_MODE is openrouter',
     },
   );
 
@@ -57,6 +76,9 @@ export function validateEnv(input: Record<string, unknown>) {
     OPENAI_API_KEY: result.data.OPENAI_API_KEY,
     AI_OPENAI_MODEL: result.data.AI_OPENAI_MODEL,
     AI_OPENAI_BASE_URL: result.data.AI_OPENAI_BASE_URL.replace(/\/?$/, '/'),
+    OPENROUTER_API_KEY: result.data.OPENROUTER_API_KEY,
+    AI_OPENROUTER_MODEL: result.data.AI_OPENROUTER_MODEL,
+    AI_OPENROUTER_EMBEDDING_MODEL: result.data.AI_OPENROUTER_EMBEDDING_MODEL,
     KAFKA_BROKERS: result.data.KAFKA_BROKERS?.length
       ? result.data.KAFKA_BROKERS
       : undefined,

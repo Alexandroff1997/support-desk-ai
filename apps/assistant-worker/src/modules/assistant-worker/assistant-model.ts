@@ -32,7 +32,12 @@ export interface AssistantTurnInput {
 
 export interface AssistantModel {
   readonly embeddingModel: string;
-  embed(text: string, signal?: AbortSignal): Promise<number[]>;
+  readonly maxCosineDistance?: number;
+  embed(
+    text: string,
+    signal?: AbortSignal,
+    purpose?: 'document' | 'query',
+  ): Promise<number[]>;
 }
 
 const draftOutputSchema = z.strictObject({
@@ -73,7 +78,7 @@ export interface OrderStatusContinuation {
 }
 
 export interface AssistantTurnModel extends AssistantModel {
-  readonly mode: 'fixture' | 'openai';
+  readonly mode: 'fixture' | 'openai' | 'openrouter';
   startTurn(
     input: AssistantTurnInput,
     signal?: AbortSignal,
@@ -519,22 +524,38 @@ function readOpenAiTurnDraft(
 }
 
 export class OpenAiAssistantModel implements AssistantTurnModel {
-  readonly mode = 'openai';
-  readonly embeddingModel = 'text-embedding-3-small:256';
+  readonly embeddingModel: string;
+  readonly maxCosineDistance?: number;
+  private readonly usesNemotronEmbeddings: boolean;
 
   constructor(
     private readonly apiKey: string,
     private readonly model: string,
     private readonly baseUrl: string,
-  ) {}
+    readonly mode: 'openai' | 'openrouter' = 'openai',
+    private readonly embeddingRequestModel = 'text-embedding-3-small',
+  ) {
+    this.embeddingModel = `${this.embeddingRequestModel}:${embeddingDimensions}`;
+    this.usesNemotronEmbeddings =
+      mode === 'openrouter' &&
+      embeddingRequestModel === 'nvidia/nemotron-3.5-embed-1b:free';
+    if (this.usesNemotronEmbeddings) this.maxCosineDistance = 0.5;
+  }
 
-  async embed(text: string, signal?: AbortSignal): Promise<number[]> {
+  async embed(
+    text: string,
+    signal?: AbortSignal,
+    purpose: 'document' | 'query' = 'document',
+  ): Promise<number[]> {
     const response = await this.post(
       'embeddings',
       {
-        model: 'text-embedding-3-small',
+        model: this.embeddingRequestModel,
         dimensions: embeddingDimensions,
         input: text,
+        ...(this.usesNemotronEmbeddings
+          ? { input_type: `search_${purpose}` }
+          : {}),
       },
       signal,
     );
@@ -610,7 +631,10 @@ export class OpenAiAssistantModel implements AssistantTurnModel {
       'chat/completions',
       {
         model: this.model,
-        max_completion_tokens: 900,
+        ...(this.mode === 'openrouter' &&
+        this.model === 'meta/muse-ember-1.1:free'
+          ? { max_tokens: 1600, reasoning: { effort: 'low' } }
+          : { max_completion_tokens: 900 }),
         response_format: turnDraftResponseFormat,
         messages,
         ...(allowOrderStatus

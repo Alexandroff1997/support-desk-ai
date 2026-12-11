@@ -20,6 +20,7 @@ const envSchema = z.object({
   REDIS_URL: z.url({ protocol: /^rediss?$/ }).optional(),
   API_ALLOWED_ORIGINS: originListSchema.optional(),
   API_COOKIE_SECURE: z.enum(['true', 'false']).optional(),
+  API_TRUST_PROXY: z.enum(['true', 'false']).optional(),
   KAFKA_BROKERS: z.string().optional(),
   ASSISTANT_API_TOKEN: z.string().optional(),
   NODE_ENV: z.string().optional(),
@@ -53,6 +54,7 @@ export function validateEnv(input: Record<string, unknown>) {
             'http://127.0.0.1:3001',
           ]),
     COOKIE_SECURE: production || result.data.API_COOKIE_SECURE === 'true',
+    TRUST_PROXY: result.data.API_TRUST_PROXY === 'true',
   };
 }
 

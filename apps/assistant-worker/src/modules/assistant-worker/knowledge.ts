@@ -56,16 +56,31 @@ export async function indexFixturePolicies(
   db: DataSource,
   model: AssistantModel,
 ): Promise<number> {
+  return indexPolicies(db, model, policies, false);
+}
+
+export async function indexPolicies(
+  db: DataSource,
+  model: AssistantModel,
+  sources: readonly (PolicySource & { topic?: string })[],
+  replaceExisting = true,
+): Promise<number> {
   const chunks: Array<PolicySource & { vector: string }> = [];
-  for (const policy of policies) {
+  for (const policy of sources) {
     const embedding =
-      model instanceof FixtureAssistantModel
+      model instanceof FixtureAssistantModel && policy.topic
         ? model.policyEmbedding(policy.topic)
         : await model.embed(`${policy.title}\n${policy.text}`);
     chunks.push({ ...policy, vector: JSON.stringify(embedding) });
   }
 
   await db.transaction(async (manager) => {
+    if (replaceExisting) {
+      await manager.query(
+        'DELETE FROM ai.chunks WHERE embedding_model = $1 AND NOT (source_id = ANY($2::text[]))',
+        [model.embeddingModel, chunks.map((chunk) => chunk.sourceId)],
+      );
+    }
     for (const chunk of chunks) {
       await manager.query(
         `INSERT INTO ai.chunks (embedding_model, source_id, title, content, embedding)
@@ -95,7 +110,7 @@ export class KnowledgeRepository {
     signal?: AbortSignal,
   ): Promise<PolicySource[]> {
     signal?.throwIfAborted();
-    const embedding = await model.embed(question, signal);
+    const embedding = await model.embed(question, signal, 'query');
     signal?.throwIfAborted();
     const db = await this.pg.getDataSource();
     signal?.throwIfAborted();
@@ -103,10 +118,14 @@ export class KnowledgeRepository {
       `SELECT source_id AS "sourceId", title, content AS text
        FROM ai.chunks
        WHERE embedding_model = $2
-         AND (embedding OPERATOR(extensions.<=>) $1::extensions.vector) <= 0.35
+         AND (embedding OPERATOR(extensions.<=>) $1::extensions.vector) <= $3
        ORDER BY embedding OPERATOR(extensions.<=>) $1::extensions.vector, source_id
        LIMIT 3`,
-      [JSON.stringify(embedding), model.embeddingModel],
+      [
+        JSON.stringify(embedding),
+        model.embeddingModel,
+        model.maxCosineDistance ?? 0.35,
+      ],
     );
   }
 }

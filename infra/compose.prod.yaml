@@ -1,5 +1,8 @@
 name: support-desk
 
+x-logging: &local-logging
+  driver: local
+
 services:
   postgres:
     image: pgvector/pgvector:0.8.7-pg17-bookworm
@@ -20,6 +23,7 @@ services:
       retries: 10
       start_period: 15s
     restart: unless-stopped
+    logging: *local-logging
 
   postgres-bootstrap:
     image: pgvector/pgvector:0.8.7-pg17-bookworm
@@ -50,6 +54,7 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
+    logging: *local-logging
 
   kafka:
     image: apache/kafka:4.2.2
@@ -80,6 +85,7 @@ services:
       retries: 6
       start_period: 30s
     restart: unless-stopped
+    logging: *local-logging
 
   kafka-init:
     image: apache/kafka:4.2.2
@@ -102,6 +108,7 @@ services:
       API_DATABASE_URL: ${API_DATABASE_URL:?Set API_DATABASE_URL}
       API_ALLOWED_ORIGINS: ${SITE_ORIGIN:?Set SITE_ORIGIN, e.g. https://support.example.com}
       API_COOKIE_SECURE: '${API_COOKIE_SECURE:-true}'
+      API_TRUST_PROXY: 'true'
       REDIS_URL: redis://redis:6379
       KAFKA_BROKERS: kafka:29092
       ASSISTANT_API_TOKEN: ${ASSISTANT_API_TOKEN:?Set ASSISTANT_API_TOKEN}
@@ -121,6 +128,7 @@ services:
       retries: 5
       start_period: 20s
     restart: unless-stopped
+    logging: *local-logging
 
   api-migrate:
     image: ${API_IMAGE:-support-desk-api:local}
@@ -150,6 +158,9 @@ services:
       AI_MODE: ${AI_MODE:-fixture}
       AI_OPENAI_MODEL: ${AI_OPENAI_MODEL:-gpt-4.1-mini}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_OPENROUTER_MODEL: ${AI_OPENROUTER_MODEL:-openai/gpt-4.1-mini}
+      AI_OPENROUTER_EMBEDDING_MODEL: ${AI_OPENROUTER_EMBEDDING_MODEL:-openai/text-embedding-3-small}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
       KAFKA_BROKERS: kafka:29092
     depends_on:
       worker-migrate:
@@ -161,12 +172,13 @@ services:
       kafka-init:
         condition: service_completed_successfully
     healthcheck:
-      test: [CMD, node, -e, "fetch('http://127.0.0.1:3002/health/live').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3002/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 10s
       timeout: 3s
       retries: 5
       start_period: 20s
     restart: unless-stopped
+    logging: *local-logging
 
   worker-migrate:
     image: ${WORKER_IMAGE:-support-desk-worker:local}
@@ -193,6 +205,18 @@ services:
       AI_MODE: ${AI_MODE:-fixture}
       AI_OPENAI_MODEL: ${AI_OPENAI_MODEL:-gpt-4.1-mini}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      AI_OPENROUTER_MODEL: ${AI_OPENROUTER_MODEL:-openai/gpt-4.1-mini}
+      AI_OPENROUTER_EMBEDDING_MODEL: ${AI_OPENROUTER_EMBEDDING_MODEL:-openai/text-embedding-3-small}
+      OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+      AI_KNOWLEDGE_FILE: ${AI_KNOWLEDGE_FILE:+/run/knowledge/policies.json}
+      AI_REQUIRE_KNOWLEDGE_FILE: 'true'
+    volumes:
+      - type: bind
+        source: ${AI_KNOWLEDGE_FILE:-./production.env.example}
+        target: /run/knowledge/policies.json
+        read_only: true
+        bind:
+          create_host_path: false
     depends_on:
       worker-migrate:
         condition: service_completed_successfully
@@ -219,6 +243,7 @@ services:
       retries: 5
       start_period: 20s
     restart: unless-stopped
+    logging: *local-logging
 
   caddy:
     image: caddy:2.10.2-alpine
@@ -238,6 +263,7 @@ services:
       - caddy-data:/data
       - caddy-config:/config
     restart: unless-stopped
+    logging: *local-logging
 
 volumes:
   postgres-data:

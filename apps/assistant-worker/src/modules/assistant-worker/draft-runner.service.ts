@@ -76,6 +76,14 @@ export class DraftRunnerService
       OPENAI_API_KEY: config.get('OPENAI_API_KEY', { infer: true }),
       AI_OPENAI_MODEL: config.get('AI_OPENAI_MODEL', { infer: true }),
       AI_OPENAI_BASE_URL: config.get('AI_OPENAI_BASE_URL', { infer: true }),
+      OPENROUTER_API_KEY: config.get('OPENROUTER_API_KEY', { infer: true }),
+      AI_OPENROUTER_MODEL: config.get('AI_OPENROUTER_MODEL', { infer: true }),
+      AI_OPENROUTER_EMBEDDING_MODEL: config.get(
+        'AI_OPENROUTER_EMBEDDING_MODEL',
+        {
+          infer: true,
+        },
+      ),
     });
   }
 
