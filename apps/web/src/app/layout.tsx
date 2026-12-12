@@ -7,7 +7,7 @@ import { AppHeader } from '../widgets/app-header/app-header';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Support Desk',
+  title: 'Support Desk AI',
   description: 'Заявки и переписка со службой поддержки',
 };
 

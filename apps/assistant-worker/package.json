@@ -1,8 +1,8 @@
 {
   "name": "@support-desk/worker",
   "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "description": "Support Desk AI worker for knowledge retrieval, reply drafts and automated customer support.",
+  "author": "Alexandroff1997",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {

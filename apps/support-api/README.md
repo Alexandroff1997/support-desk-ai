@@ -1,46 +1,71 @@
 # Support API
 
-NestJS API для сессий, заявок и диалогов. Пакет `@support-desk/api` по умолчанию слушает порт `3001` (`API_PORT`, затем `PORT`). Для запуска из корня выполните `pnpm dev:api`.
+NestJS API управляет сессиями, заявками и чатом. История хранится в PostgreSQL (схема `support`), кеш категорий и присутствие операторов — в Redis.
 
-## Структура
+После [подготовки окружения](../../README.md#локальный-запуск) выполните `pnpm dev:api` из корня. Порт — `API_PORT` → `PORT` → `3001`.
 
-- `src/modules/conversation/` содержит общие операции диалога, хранилище сообщений и правила первой линии. Функции работают с переданным `EntityManager` в транзакции вызывающего сервиса. `auth/`, `tickets/`, `messages/`, `bot/`, `events/`, `internal/`, `realtime/` и `health/` — сценарные модули API.
-- `src/platform/` содержит инфраструктуру PostgreSQL, Redis, HTTP-ошибки и OpenAPI. `src/config/` проверяет переменные окружения.
-- `src/platform/db/migrations/` — миграции схемы `support`. `src/seed.ts` заполняет демонстрационные данные.
-- Внутренние HTTP и Kafka/Socket.IO схемы задаются в [пакете contracts](../../packages/contracts/README.md).
+[Swagger](http://localhost:3001/api/docs) · [OpenAPI](http://localhost:3001/api/docs-json) · [Контракты](../../packages/contracts/README.md) · [Процесс](http://localhost:3001/health/live) · [PostgreSQL](http://localhost:3001/health/ready)
 
-Диалог клиента и оператора хранится в PostgreSQL. В ручной очереди API записывает сообщение и событие outbox в одной транзакции. Первая линия работает в API при включённом `AI_FIRST_LINE_ENABLED`. При передаче оператору последнее сообщение клиента публикуется для worker, который готовит черновик. Черновик доступен оператору и не отправляется клиенту автоматически.
+При `403` проверьте роль, cookie `sid` и `Origin`. В `API_ALLOWED_ORIGINS` перечислите адреса со схемой и портом через запятую, без конечного `/`. В production `sid` имеет атрибут `Secure`, а Caddy закрывает документацию и `/internal/*`. `API_TRUST_PROXY=true` включает доверие к одному прокси.
 
-## API и роли
+## Обработка заявки
 
-OpenAPI UI доступен по `/api/docs`, JSON — `/api/docs-json`. Состояние доступно по адресам `/health/live` и `/health/ready`. В production Caddy закрывает документацию и внутренние маршруты.
+1. [Модули](src/modules) `auth` и `tickets` проверяют сессию и доступ к заявке. Историю выдаёт `messages`.
+2. В ручной очереди [conversation](src/modules/conversation) сохраняет сообщение и запись outbox в одной транзакции. `events` публикует событие в Kafka.
+3. [Worker](../assistant-worker/README.md) возвращает черновик через Kafka. [Обработчик](src/modules/events/draft-projection.repository.ts) отбрасывает устаревшие ответы. После коммита `realtime` уведомляет подписанных операторов.
 
-Сессия выдаётся в cookie `sid`. Клиент видит и изменяет только свои заявки. Оператор видит очередь и доступные ему заявки. Маршруты первой линии и интеграции worker находятся под `/internal/assistant/*` и требуют `ASSISTANT_API_TOKEN`. Маршруты REST, роли и события Socket.IO описаны в [контрактах](../../packages/contracts/README.md).
+## Первая линия
 
-PostgreSQL разделён между ролями `support_runtime` (работа приложения) и `support_migrator` (миграции). Их пароли задаются в локальном окружении. Не запускайте CLI с миграторскими полномочиями в runtime.
+При `AI_FIRST_LINE_ENABLED=true` бот получает описание новой заявки как первое сообщение. Worker запрашивает задание через `/internal/assistant/bot/claim` и возвращает решение через `complete`. Ответ `204` возможен и при истёкшей аренде — тогда API игнорирует решение.
 
-Создать пользователя вне демонстрационного seed можно CLI `src/provision-user.ts` после сборки. Он читает пароль из stdin, требует длину 12–128 символов и роль `agent` или `customer`. Повторный email отклоняется. Передайте заранее заданный пароль через stdin.
+| Параметр из [конфигурации](src/config/env.schema.ts) | По умолчанию | Назначение |
+| --- | --- | --- |
+| `AI_FIRST_LINE_ENABLED` | `false` | Включает бота для новых заявок |
+| `AI_BOT_DEBOUNCE_MS` | 1500 | Пауза после сообщения клиента, мс |
+| `AI_BOT_TIMEOUT_MS` | 20000 | Срок ожидания worker и срок аренды после получения задания, мс |
+| `AI_BOT_MAX_CLARIFICATIONS` | 2 | Лимит последовательных уточнений |
+| `AI_BOT_MAX_FAILED_SOLUTIONS` | 2 | Лимит неудачных решений |
+| `AI_BOT_MAX_REPLIES` | 6 | Общий лимит ответов бота |
 
-```sh
-printf '%s' "$USER_PASSWORD" | pnpm --filter @support-desk/api exec node --env-file=../../.env dist/provision-user.js agent@example.test agent 'Support Agent'
+По запросу клиента, при сбое или достижении лимита API передаёт диалог оператору и запрашивает черновик по последнему сообщению клиента. В логах ищите `bot_handoff` и `bot_resolved`. Отключение флага с перезапуском API возвращает активные диалоги в очередь.
+
+## Создание пользователя
+
+Для демо используйте [seed](../../README.md#локальный-запуск). После миграций добавьте локального пользователя из корня проекта в Bash.
+
+```bash
+pnpm --filter @support-desk/api run build
+(
+  read -rsp 'Password: ' account_password
+  printf '\n'
+  printf '%s\n' "$account_password" | pnpm --filter @support-desk/api exec \
+    node --env-file=../../.env dist/provision-user.js agent@example.test agent 'Support Agent'
+)
 ```
 
-Не помещайте пароль непосредственно в команду или историю shell.
+[CLI](src/provision-user.ts) принимает уникальный email, роль `agent` или `customer` и необязательное отображаемое имя. Пароль длиной 12–128 символов передаётся через stdin.
 
-## Команды
+## Проверки
 
-Выполняйте команды из корня. Для интеграций используйте отдельный стенд и переменные из [CI](../../.github/workflows/ci.yml). Сценарий `test:events` останавливает и запускает контейнеры Kafka и Redis.
-
-```sh
-pnpm --filter @support-desk/api run build
-pnpm --filter @support-desk/api run typecheck
-pnpm --filter @support-desk/api run lint
+```bash
+pnpm --filter @support-desk/contracts run build
 pnpm --filter @support-desk/api run test
 pnpm --filter @support-desk/api run test:e2e
-pnpm --filter @support-desk/api run test:integration
-pnpm --filter @support-desk/api run test:events
-pnpm --filter @support-desk/api run test:bot
-pnpm --filter @support-desk/api run test:ai
 ```
 
-`test` и `test:e2e` запускают Jest. Интеграционные сценарии используют Node test runner. `test:events` и `test:ai` также зависят от соседнего worker и инфраструктуры. Миграции и seed доступны как `pnpm --filter @support-desk/api run migrate` и `pnpm --filter @support-desk/api run seed`. Для локальной базы используйте корневые команды из [README](../../README.md).
+Jest проверяет модули и HTTP с подменой БД. Интеграции запускайте **только на [одноразовом стенде](../../CONTRIBUTING.md#интеграционный-стенд)** после `pnpm -r run build`. Команда — `pnpm --filter @support-desk/api run <script>`.
+
+| Скрипт | Что проверяет |
+| --- | --- |
+| `test:integration` | REST, сессии, права и транзакции при отключённой Kafka |
+| `test:events` | Socket.IO, публикацию и восстановление после остановки Kafka и Redis. Тест управляет контейнерами |
+| `test:ai` | Worker, задания, поиск по статьям и MCP. Оставьте `AI_EVAL_LIVE` незаданной для запуска без внешней модели |
+| `test:bot` | Переходы состояний первой линии и истечение аренды. Тест сам вызывает `claim` и `complete` |
+
+Для `test:bot` после миграций экспортируйте адреса тестовой БД в Bash. Оболочка не читает `.env` автоматически.
+
+```bash
+REST_TEST_DATABASE_URL="${API_DATABASE_URL:?Set test API_DATABASE_URL}" \
+REST_TEST_MIGRATION_URL="${API_MIGRATION_DATABASE_URL:?Set test API_MIGRATION_DATABASE_URL}" \
+  pnpm --filter @support-desk/api run test:bot
+```

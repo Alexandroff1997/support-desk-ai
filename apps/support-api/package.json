@@ -1,8 +1,8 @@
 {
   "name": "@support-desk/api",
   "version": "0.0.1",
-  "description": "",
-  "author": "",
+  "description": "NestJS API for Support Desk AI sessions, tickets and real-time chat.",
+  "author": "Alexandroff1997",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {

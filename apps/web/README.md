@@ -1,35 +1,53 @@
 # Web
 
-Клиентское приложение Next.js (`@support-desk/web`) по умолчанию запускается на порту `3000`. Команды выполняются из корня: `pnpm dev:web` сначала собирает contracts, затем запускает Next.js.
+Интерфейс клиента и оператора на Next.js. После [подготовки API](../../README.md#локальный-запуск) выполните `pnpm dev:web` из корня и откройте [localhost:3000](http://localhost:3000). Стартовая страница зависит от сессии.
 
-## Маршруты и слои
+| Кто | Куда попадает | Доступные действия |
+| --- | --- | --- |
+| Гость | `/login` | Вход по email и паролю |
+| Клиент | `/tickets` | Свои заявки, создание через `/tickets/new` |
+| Оператор | `/desk` | Очередь и назначенные заявки в `/desk?scope=mine` |
+| Обе роли | `/tickets/[id]` | Диалог и действия по заявке с учётом прав. Черновики видны только оператору |
 
-В `src/app/` маршрут `/` перенаправляет гостя на `/login`, клиента на `/tickets`, оператора на `/desk`. Клиент создаёт обращение в `/tickets/new`. Диалог доступен по `/tickets/[id]`.
+## Как запрос доходит до API
 
-- `widgets/` собирает очередь, рабочее пространство и навигацию.
-- `features/` содержит вход, создание заявки, чат с черновиком и оформление.
-- `entities/` содержит сессию, данные заявки и общий список заявок. В `shared/` находятся HTTP-клиенты и элементы интерфейса.
+| Откуда идёт запрос | Маршрут |
+| --- | --- |
+| Серверный рендеринг | [HTTP-клиент](src/shared/api/server-client.ts) передаёт cookie `sid` напрямую в API |
+| Браузер локально | [Прокси Next.js](src/app/api/%5B...path%5D/route.ts) разрешает только заданные пары метода и пути |
+| [Socket.IO](src/entities/session/model/socket-provider.tsx) | WebSocket через прокси из [next.config.ts](next.config.ts) |
+| Браузер в production | [Caddy](../../infra/caddy/Caddyfile) направляет API и Socket.IO в `api:3001`, страницы — в `web:3000` |
 
-В локальном режиме `src/app/api/[...path]/route.ts` пропускает только разрешённые браузерные запросы. SSR обращается к API через `shared/api/server-client.ts`. При сборке и запуске задайте один и тот же `WEB_API_ORIGIN` (по умолчанию `http://127.0.0.1:3001`). Адрес прокси Socket.IO в `next.config.ts` фиксируется при сборке. В production Caddy направляет API и Socket.IO прямо в сервис поддержки.
+Перед сборкой и запуском экспортируйте `WEB_API_ORIGIN`, если адрес API отличается от `http://127.0.0.1:3001`.
 
-После сборки запустите standalone из корня командой `pnpm --filter @support-desk/web exec node scripts/start-standalone.mjs`. Скрипт копирует статику и загружает `.next/standalone/apps/web/server.js`.
+## Диагностика
+
+- **`404` на 3000 при успешном запросе на 3001.** Проверьте список маршрутов прокси. Например, он разрешает `GET /api/tickets/mine`, но не `GET /api/tickets`.
+- **Пропуски после переподключения.** Проверьте подписку и загрузку [истории](src/features/chat/model/use-ticket-history.ts) с `afterSeq`. Нумерация `seq` своя у каждой заявки.
+- **Дубли.** [Очередь отправки](src/features/chat/model/ticket-outbox.ts) хранится в `sessionStorage` для пары «автор — заявка». При повторе сохраняйте `clientMessageId`.
+- **Устаревший черновик.** Сверьте [объединение REST и событий](src/features/chat/model/use-ticket-draft.ts) с [правилами Socket.IO](../../packages/contracts/README.md#socketio).
 
 ## Проверки
 
-```sh
-pnpm --filter @support-desk/web run build
-pnpm --filter @support-desk/web run lint
-pnpm --filter @support-desk/web run typecheck
+Для Vitest и [Playwright](playwright.config.ts) с [тестовым API](tests/fake-api.mjs) освободите порты 3100 и 3101. Запустите проверки из корня проекта.
+
+```bash
+pnpm --filter @support-desk/contracts run build
 pnpm --filter @support-desk/web run test
+pnpm --filter @support-desk/web exec playwright install --only-shell chromium
+WEB_API_ORIGIN=http://127.0.0.1:3101 pnpm --filter @support-desk/web run build
 pnpm --filter @support-desk/web run test:browser
-pnpm --filter @support-desk/web run test:session
-pnpm --filter @support-desk/web run test:tickets
-pnpm --filter @support-desk/web run test:chat
-pnpm --filter @support-desk/web run test:release
 ```
 
-Vitest выполняет `tests/unit/`. Для Playwright установите Chromium командой `pnpm --filter @support-desk/web exec playwright install --only-shell chromium`.
+`test:browser` сам запускает standalone-сборку и тестовый API. Для ручного запуска web с тем же `WEB_API_ORIGIN` используйте `pnpm --filter @support-desk/web exec node scripts/start-standalone.mjs`.
 
-- `test:browser` использует `playwright.config.ts`, standalone web и fake API для `tests/e2e/`.
-- `playwright.session.config.ts` запускает web и API для `test:session`, `test:tickets` и `test:chat`. Используйте одноразовую БД и соберите web с `WEB_API_ORIGIN=http://127.0.0.1:3101`. Для чата и релизной проверки задайте `PLAYWRIGHT_KAFKA_BROKERS` по [образцу CI](../../.github/workflows/ci.yml).
-- `test:release` по умолчанию поднимает ещё и worker в режиме fixture. При заданном `PLAYWRIGHT_RELEASE_ORIGIN` тест использует указанный стенд и не запускает локальные серверы.
+Для [проверок с NestJS](playwright.session.config.ts) подготовьте [изолированный стенд](../../CONTRIBUTING.md#интеграционный-стенд) и выполните `pnpm --filter @support-desk/web run <script>`.
+
+| Скрипт | Сценарий |
+| --- | --- |
+| `test:session` | Вход, выход и доступ по ролям |
+| `test:tickets` | Создание и обработка заявки |
+| `test:chat` | История, переподключение и повторы с `PLAYWRIGHT_KAFKA_BROKERS` |
+| `test:release` | Полный цикл с Kafka и worker в режиме `fixture` на 3102. Нужны `PLAYWRIGHT_KAFKA_BROKERS` и проиндексированные статьи |
+
+> Перед локальным `test:release` выполните `unset PLAYWRIGHT_RELEASE_ORIGIN`. Если адрес задан, Playwright пропустит запуск локальных серверов и изменит данные указанного стенда.
