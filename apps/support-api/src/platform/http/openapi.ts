@@ -4,7 +4,7 @@ import { apiErrorSchema, sessionCookieName } from '@support-desk/contracts';
 
 export function configureOpenApi(app: INestApplication): void {
   const config = new DocumentBuilder()
-    .setTitle('Support Desk API')
+    .setTitle('Support Desk AI API')
     .setVersion('1.0')
     .addCookieAuth(sessionCookieName, { type: 'apiKey' }, sessionCookieName)
     .addGlobalResponse({

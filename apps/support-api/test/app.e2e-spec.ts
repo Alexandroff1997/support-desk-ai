@@ -6,7 +6,7 @@ import { AppModule } from './../src/app.module';
 import { PgService } from '../src/platform/db/pg.service';
 import { configureOpenApi } from '../src/platform/http/openapi';
 
-describe('AppController (e2e)', () => {
+describe('AppModule (e2e)', () => {
   let app: INestApplication<App>;
   let postgresReady: boolean;
   let isPostgresReady: jest.Mock<Promise<boolean>, []>;
@@ -26,11 +26,8 @@ describe('AppController (e2e)', () => {
     await app.init();
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  it('does not expose a root route', () => {
+    return request(app.getHttpServer()).get('/').expect(404);
   });
 
   it('reports that the process is live', () => {
@@ -72,8 +69,8 @@ describe('AppController (e2e)', () => {
       .get('/api/docs-json')
       .expect(200);
 
+    expect(body.info.title).toBe('Support Desk AI API');
     expect(Object.keys(body.paths).sort()).toEqual([
-      '/',
       '/api/auth/login',
       '/api/auth/logout',
       '/api/categories',
@@ -93,9 +90,6 @@ describe('AppController (e2e)', () => {
       '/health/live',
       '/health/ready',
     ]);
-    expect(
-      body.paths['/'].get.responses['200'].content['text/html'].schema,
-    ).toEqual({ type: 'string' });
     expect(body.paths['/api/tickets/{ticketId}/bot-action'].post.responses['200']).toBeDefined();
     const readiness = body.paths['/health/ready'].get.responses;
     for (const status of ['400', '503']) {

@@ -1,7 +1,7 @@
 {
   "name": "support-desk-ai",
   "version": "1.0.0",
-  "description": "",
+  "description": "Support Desk AI — real-time customer support with AI-assisted replies and human handoff.",
   "scripts": {
     "infra:compose": "docker compose --env-file .env -f infra/compose.dev.yaml",
     "infra:up": "pnpm infra:compose up -d --wait postgres redis kafka && pnpm infra:compose run --rm -T kafka-init < infra/kafka/init-topics.sh",
@@ -19,8 +19,8 @@
     "type": "git",
     "url": "git+https://github.com/Alexandroff1997/support-desk-ai.git"
   },
-  "keywords": [],
-  "author": "",
+  "keywords": ["helpdesk", "customer-support", "ai", "rag", "nestjs", "nextjs", "kafka"],
+  "author": "Alexandroff1997",
   "type": "commonjs",
   "bugs": {
     "url": "https://github.com/Alexandroff1997/support-desk-ai/issues"

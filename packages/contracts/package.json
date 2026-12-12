@@ -1,6 +1,8 @@
 {
   "name": "@support-desk/contracts",
   "version": "1.0.0",
+  "description": "Shared Zod schemas and TypeScript types for Support Desk AI HTTP, Kafka and Socket.IO messages.",
+  "author": "Alexandroff1997",
   "private": true,
   "type": "commonjs",
   "main": "./dist/index.js",

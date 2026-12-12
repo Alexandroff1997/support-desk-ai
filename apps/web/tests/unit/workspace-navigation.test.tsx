@@ -26,7 +26,7 @@ it('links both brands to the home route and keeps the assigned list as its own d
     sessionAction={<button>Выйти</button>}
   />, { wrapper: SnowProvider });
 
-  const brands = screen.getAllByRole('link', { name: 'Support Desk' });
+  const brands = screen.getAllByRole('link', { name: 'Support Desk AI' });
   expect(brands).toHaveLength(2);
   for (const brand of brands) expect(brand).toHaveAttribute('href', '/');
   expect(screen.getByRole('link', { name: 'Назначенные мне' })).toHaveAttribute('href', '/desk?scope=mine');

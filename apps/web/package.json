@@ -1,6 +1,8 @@
 {
   "name": "@support-desk/web",
   "version": "0.0.1",
+  "description": "Next.js workspace for customers and support agents in Support Desk AI.",
+  "author": "Alexandroff1997",
   "private": true,
   "scripts": {
     "dev": "next dev",
