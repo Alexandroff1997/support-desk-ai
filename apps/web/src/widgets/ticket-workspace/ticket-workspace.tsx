@@ -6,9 +6,9 @@ import { messageKey, type OutgoingMessage } from '../../features/chat/model/mess
 import { ChatScrollRegion } from '../../features/chat/ui/chat-scroll-region';
 import { ChatTimeline } from '../../features/chat/ui/chat-timeline';
 import { MessageComposer, type MessageComposerProps } from '../../features/chat/ui/message-composer';
-import type { Theme } from '../../features/theme/model/theme-cookie';
+import type { Theme } from '../../features/appearance/model/theme-cookie';
 import { Icon } from '../../shared/ui/icon';
-import { WorkspaceNavigation } from '../workspace-navigation/workspace-navigation';
+import { WorkspaceNavigation } from './workspace-navigation';
 
 type NavigationLink = { href: string; label: string };
 

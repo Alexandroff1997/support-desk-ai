@@ -2,8 +2,8 @@ import { messageHistoryResponseSchema, sessionCookieName, ticketParamsSchema, ti
 import { cookies } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { requireSession } from '../../../../entities/session/api/get-me.server';
-import { ticketMessagesPath, ticketPath } from '../../../../entities/ticket/api/tickets';
-import { parseTheme, themeCookieName } from '../../../../features/theme/model/theme-cookie';
+import { ticketMessagesPath, ticketPath } from '../../../../entities/ticket/api/endpoints';
+import { parseTheme, themeCookieName } from '../../../../features/appearance/model/theme-cookie';
 import { ApiError } from '../../../../shared/api/api-error';
 import { serverClient } from '../../../../shared/api/server-client';
 import { LiveTicketWorkspace } from '../../../../widgets/ticket-workspace/live-ticket-workspace';

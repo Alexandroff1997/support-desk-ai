@@ -1,5 +1,5 @@
-import type { Theme } from '../../features/theme/model/theme-cookie';
-import { AppearanceControls } from '../../features/theme/ui/appearance-controls';
+import type { Theme } from '../../features/appearance/model/theme-cookie';
+import { AppearanceControls } from '../../features/appearance/ui/appearance-controls';
 import { AppBrand } from '../../shared/ui/app-brand';
 
 export function AppHeader({ theme }: { theme: Theme }) {

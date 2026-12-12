@@ -6,18 +6,18 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { claimTicket, closeTicket, getTicket, listCategories, sendBotAction, sendTicketMessage, updateTicketResolution } from '../../entities/ticket/api/tickets';
 import { ticketKeys } from '../../entities/ticket/model/ticket-keys';
 import { useTicketList } from '../../entities/ticket/model/use-ticket-list';
-import { useTicketDraft } from '../../entities/ticket/model/use-ticket-draft';
+import { useTicketDraft } from '../../features/chat/model/use-ticket-draft';
 import { messageKey, type OutgoingMessage } from '../../features/chat/model/message-history';
 import { useTicketHistory } from '../../features/chat/model/use-ticket-history';
 import { SignOutButton } from '../../features/sign-out/ui/sign-out-button';
-import type { Theme } from '../../features/theme/model/theme-cookie';
+import type { Theme } from '../../features/appearance/model/theme-cookie';
 import { ApiError } from '../../shared/api/api-error';
 import { Button } from '../../shared/ui/button';
 import { Dialog } from '../../shared/ui/dialog';
 import { Icon } from '../../shared/ui/icon';
-import { TicketList } from '../ticket-list/ticket-list';
+import { TicketList } from '../../entities/ticket/ui/ticket-list';
 import { TicketWorkspace } from './ticket-workspace';
-import { findCopilotTrigger } from './copilot-trigger';
+import { findCopilotTrigger } from '../../features/chat/model/copilot-trigger';
 
 type Props = {
   initialTicket: Ticket;

@@ -13,7 +13,7 @@ import { ApiError, isUncertainMutation } from '../../shared/api/api-error';
 import { Button } from '../../shared/ui/button';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { Icon } from '../../shared/ui/icon';
-import { TicketList } from './ticket-list';
+import { TicketList } from '../../entities/ticket/ui/ticket-list';
 
 export function TicketDashboard({ scope, operatorId }: { scope: TicketScope; operatorId?: string }) {
   const query = useTicketList(scope);

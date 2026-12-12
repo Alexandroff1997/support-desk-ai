@@ -11,11 +11,9 @@ import {
   type TicketResolutionRequest,
 } from '@support-desk/contracts';
 import { browserClient } from '../../../shared/api/browser-client';
+import { ticketPath } from './endpoints';
 
 export type TicketScope = 'mine' | 'queue';
-
-export const ticketPath = (id: string) => `/api/tickets/${encodeURIComponent(id)}` as const;
-export const ticketMessagesPath = (id: string) => `${ticketPath(id)}/messages?limit=30` as const;
 
 export function listTickets(scope: TicketScope, cursor: string | null, signal?: AbortSignal) {
   const query = new URLSearchParams({ limit: '20' });

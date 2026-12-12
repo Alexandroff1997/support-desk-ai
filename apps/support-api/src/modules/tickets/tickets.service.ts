@@ -11,8 +11,6 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
-  type BotHandoffReason,
-  type BotState,
   type CategoryListResponse,
   categoryListResponseSchema,
   type CreateTicketRequest,
@@ -22,69 +20,27 @@ import {
   type TicketListQuery,
   type TicketListResponse,
   type TicketResolutionRequest,
-  type TicketSummary,
   ticketListResponseSchema,
-  ticketSchema,
   type User,
 } from '@support-desk/contracts';
 import type { DataSource, EntityManager } from 'typeorm';
 import type { AppConfig } from '../../config/env.schema';
 import { PgService } from '../../platform/db/pg.service';
 import { RedisService } from '../../platform/redis/redis.service';
-import { classifyBotMessage } from '../bot/bot-policy';
-import { scheduleBotReply, transferToAgent } from '../bot/bot-store';
-import { appendMessage } from '../messages/message-store';
-
-type TicketRow = {
-  id: string;
-  customer_id: string;
-  assignee_id: string | null;
-  category_id: string | null;
-  order_number: number | null;
-  subject: string;
-  description?: string;
-  status: Ticket['status'];
-  last_message_seq: number;
-  bot_state: BotState | null;
-  bot_confirmation_message_id: string | null;
-  bot_handoff_reason: BotHandoffReason | null;
-  bot_handoff_summary: string | null;
-  created_at: Date | string;
-  updated_at: Date | string;
-};
+import { classifyBotMessage } from '../conversation/bot-policy';
+import { scheduleBotReply, transferToAgent } from '../conversation/bot-store';
+import { appendMessage } from '../conversation/message-store';
+import {
+  ticketColumns,
+  summaryColumns,
+  toSummary,
+  toTicket,
+  type TicketRow,
+} from './ticket-row';
 
 type CategoryRow = { id: string; name: string };
 type OrderRow = { number: number; created_at: Date | string };
 
-const ticketColumns = `
-  id,
-  customer_id,
-  assignee_id,
-  category_id,
-  order_number,
-  subject,
-  description,
-  status,
-  last_message_seq,
-  bot_state,
-  bot_confirmation_message_id,
-  bot_handoff_reason,
-  bot_handoff_summary,
-  created_at,
-  updated_at
-`;
-const summaryColumns = `
-  id,
-  customer_id,
-  assignee_id,
-  category_id,
-  order_number,
-  subject,
-  status,
-  bot_state,
-  created_at,
-  updated_at
-`;
 const resolutionTransitions = {
   answer: {
     role: 'agent',
@@ -111,34 +67,6 @@ const resolutionSweepIntervalMs = 5_000;
 const categoriesCacheKey = 'support:categories:v1';
 const categoriesCacheTtlSeconds = 60;
 const redisDeadlineMs = 250;
-
-function toTicket(row: TicketRow, role: User['role'] = 'customer'): Ticket {
-  return ticketSchema.parse({
-    ...toSummary(row),
-    description: row.description,
-    ...(row.bot_confirmation_message_id ? {
-      botConfirmationMessageId: row.bot_confirmation_message_id,
-    } : {}),
-    ...(role === 'agent' && row.bot_handoff_reason && row.bot_handoff_summary ? {
-      handoff: { reason: row.bot_handoff_reason, summary: row.bot_handoff_summary },
-    } : {}),
-  });
-}
-
-function toSummary(row: TicketRow): TicketSummary {
-  return {
-    id: row.id,
-    customerId: row.customer_id,
-    assigneeId: row.assignee_id,
-    categoryId: row.category_id,
-    orderNumber: row.order_number,
-    subject: row.subject,
-    status: row.status,
-    ...(row.bot_state ? { botState: row.bot_state } : {}),
-    createdAt: new Date(row.created_at).toISOString(),
-    updatedAt: new Date(row.updated_at).toISOString(),
-  };
-}
 
 function notFound(): NotFoundException {
   return new NotFoundException();

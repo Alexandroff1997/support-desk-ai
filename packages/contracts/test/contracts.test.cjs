@@ -296,6 +296,13 @@ test('validates versioned Kafka messages with payloads that omit ticketId', () =
     },
   };
   assert.equal(valid(contracts.kafkaMessageCreatedSchema, messageEvent), true);
+  for (const authorRole of ['bot', 'system']) {
+    assert.equal(contracts.kafkaMessageCreatedSchema.safeParse({
+      ...messageEvent,
+      payload: { ...messageEvent.payload, authorRole },
+    }).success, false);
+    assert.equal(contracts.messageSchema.safeParse({ ...fixtures.message, authorRole }).success, true);
+  }
   assert.equal(
     valid(contracts.kafkaMessageCreatedSchema, { ...messageEvent, version: 2 }),
     false,

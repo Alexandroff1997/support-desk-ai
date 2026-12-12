@@ -2,11 +2,11 @@ import { readFile } from 'node:fs/promises';
 import { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { validateEnv } from './config/env.schema';
-import { createAssistantModel } from './modules/assistant-worker/configured-model';
+import { createAssistantModel } from './modules/assistant-worker/model/configured-model';
 import {
   indexFixturePolicies,
   indexPolicies,
-} from './modules/assistant-worker/knowledge';
+} from './modules/assistant-worker/knowledge/index-policies';
 import { createDataSourceOptions } from './platform/db/data-source.options';
 
 const policiesSchema = z
