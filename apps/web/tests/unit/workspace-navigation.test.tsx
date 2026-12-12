@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { SnowProvider } from '../../src/features/snow/ui/snow-provider';
-import { WorkspaceNavigation } from '../../src/widgets/workspace-navigation/workspace-navigation';
+import { SnowProvider } from '../../src/features/appearance/ui/snow-provider';
+import { WorkspaceNavigation } from '../../src/widgets/ticket-workspace/workspace-navigation';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/tickets/11111111-1111-4111-8111-111111111111' }));
 

@@ -21,8 +21,8 @@ import type {
 import type { EntityManager } from 'typeorm';
 import type { AppConfig } from '../../config/env.schema';
 import { PgService } from '../../platform/db/pg.service';
-import { loadAssistantContext } from '../internal/internal.service';
-import { appendMessage } from '../messages/message-store';
+import { loadAssistantContext } from '../conversation/assistant-context';
+import { appendMessage } from '../conversation/message-store';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
 import { TicketsService } from '../tickets/tickets.service';
 import {
@@ -31,14 +31,14 @@ import {
   classifyBotMessage,
   isBotActive,
   rejectBotDecision,
-} from './bot-policy';
+} from '../conversation/bot-policy';
 import {
   botTicketColumns,
   closeBotTicket,
   scheduleBotReply,
   transferToAgent,
   type BotTicketRow,
-} from './bot-store';
+} from '../conversation/bot-store';
 
 type Transition = {
   messages?: Message[];

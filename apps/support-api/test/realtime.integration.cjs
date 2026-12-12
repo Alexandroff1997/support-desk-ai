@@ -44,8 +44,9 @@ Object.assign(process.env, {
 
 const { AppModule } = require('../dist/app.module');
 const {
-  AppModule: WorkerModule,
-} = require('../../assistant-worker/dist/app.module');
+  loadWorkerModule,
+} = require('../../assistant-worker/test/worker-runtime.cjs');
+const WorkerModule = loadWorkerModule();
 const {
   RealtimeAdapter,
 } = require('../dist/modules/realtime/realtime.adapter');
@@ -327,6 +328,20 @@ void test(
       new Date(now).toISOString(),
       'Fresh draft',
     );
+    const [invalid] = await producer.send({
+      topic: kafkaTopics.draftReady,
+      acks: -1,
+      messages: [{ key: ticket.id, value: '{' }],
+    });
+    await eventually(async () => {
+      const rows = await apiDb.query(
+        `SELECT rejection_reason FROM support.kafka_inbox
+          WHERE topic = $1 AND partition = $2 AND "offset" = $3`,
+        [invalid.topicName, invalid.partition, invalid.baseOffset],
+      );
+      assert.deepEqual(rows, [{ rejection_reason: 'Invalid JSON message' }]);
+    });
+
     const draftReceived = socketEvent(agentSocket, socketEvents.draftUpdated);
     await produce(kafkaTopics.draftReady, fresh);
     const expectedDraft = {
@@ -360,6 +375,11 @@ void test(
     await get(path + '/draft', agent).expect(200, {
       draft: expectedDraft,
     });
+    const copies = await apiDb.query(
+      'SELECT event_id FROM support.kafka_inbox WHERE event_id = $1',
+      [fresh.eventId],
+    );
+    assert.equal(copies.length, 1);
     assert.equal(agentDrafts, 1);
     assert.equal(customerDrafts, 0);
     assert.equal(outsiderMessages, 0);

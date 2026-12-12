@@ -1,13 +1,13 @@
 import { Module } from '@nestjs/common';
 import { PgModule } from '../../platform/db/pg.module';
-import { AssistantWorkerService } from './assistant-worker.service';
-import { BotRunnerService } from './bot-runner.service';
-import { DraftJobRepository } from './draft-job.repository';
-import { DraftOutboxService } from './draft-outbox.service';
-import { DraftRunnerService } from './draft-runner.service';
-import { KnowledgeRepository } from './knowledge';
-import { MessageCreatedProcessor } from './message-created.processor';
-import { SupportClient } from './support-client';
+import { AssistantWorkerService } from './inbox/assistant-worker.service';
+import { BotRunnerService } from './bot/bot-runner.service';
+import { DraftJobRepository } from './drafts/draft-job.repository';
+import { DraftOutboxService } from './drafts/draft-outbox.service';
+import { DraftRunnerService } from './drafts/draft-runner.service';
+import { KnowledgeRepository } from './knowledge/knowledge.repository';
+import { MessageCreatedProcessor } from './inbox/message-created.processor';
+import { SupportClient } from './support/support-client';
 
 @Module({
   imports: [PgModule],

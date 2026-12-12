@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { findCopilotTrigger } from '../../src/widgets/ticket-workspace/copilot-trigger';
+import { findCopilotTrigger } from '../../src/features/chat/model/copilot-trigger';
 
 describe('findCopilotTrigger', () => {
   it('keeps the customer trigger across bot and system messages after handoff', () => {

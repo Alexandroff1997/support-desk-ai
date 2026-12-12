@@ -45,7 +45,7 @@ PR запускает CI и проверку production-контейнеров �
    | `DEPLOY_SSH_KEY` | Secret | Приватный ключ CI, соответствующий ключу в `authorized_keys` |
    | `DEPLOY_KNOWN_HOSTS` | Secret | Запись вида `DEPLOY_HOST ssh-ed25519 AAAA…` с публичным ключом хоста, полученным через консоль VPS |
 
-2. Отправьте ветку командой `git push -u origin ops/production-cicd`. Откройте PR и слейте его в `main` после CI. Дождитесь задачи **Publish production images** и проверьте в **Packages** три образа `support-desk-ai-api`, `support-desk-ai-worker` и `support-desk-ai-web`.
+2. Отправьте текущую рабочую ветку командой `git push -u origin HEAD`. Откройте PR и слейте его в `main` после CI. Дождитесь задачи **Publish production images** и проверьте в **Packages** три образа `support-desk-ai-api`, `support-desk-ai-worker` и `support-desk-ai-web`.
 3. В `Settings → Secrets and variables → Actions → Variables` создайте переменную **репозитория** `PRODUCTION_ENABLED=true`. В `Actions → CI/CD → Run workflow` запустите `main`. Следующие обновления `main` будут разворачиваться автоматически после CI.
 
 ## 4. Создать аккаунты и проверить запуск

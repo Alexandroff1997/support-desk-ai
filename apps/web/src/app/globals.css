@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 @import '../shared/styles/tokens.css';
 @import '../widgets/ticket-workspace/workspace.css';
-@import '../features/snow/ui/snow.css';
+@import '../features/appearance/ui/snow.css';
 
 @layer base {
   html {
