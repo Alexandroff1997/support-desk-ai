@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { parseTheme } from '../../src/features/theme/model/theme-cookie';
-import { ThemePicker } from '../../src/features/theme/ui/theme-picker';
+import { parseTheme } from '../../src/features/appearance/model/theme-cookie';
+import { ThemePicker } from '../../src/features/appearance/ui/theme-picker';
 
 beforeEach(() => {
   document.documentElement.removeAttribute('data-theme');

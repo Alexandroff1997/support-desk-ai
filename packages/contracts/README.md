@@ -8,6 +8,15 @@ import { loginRequestSchema, type LoginRequest } from '@support-desk/contracts';
 const input: LoginRequest = loginRequestSchema.parse(request.body);
 ```
 
+Импортируйте схемы и типы только из `@support-desk/contracts`. Публичный API собран в `src/index.ts`.
+
+| Файлы в `src/` | Назначение |
+| --- | --- |
+| `primitives.ts`, `errors.ts` | Общие проверки и ошибки |
+| `session.ts`, `tickets.ts`, `messages.ts` | Вход, пользователи, заявки и история |
+| `drafts.ts`, `assistant.ts` | Черновики, цитаты и внутренние запросы помощника |
+| `kafka.ts`, `socket.ts` | Топики, события и уведомления |
+
 ## HTTP API
 
 | Маршрут | Запрос | Успешный ответ |
@@ -36,6 +45,8 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 У тикета есть UUID `id`, `customerId`, поля `assigneeId` и `categoryId` формата UUID или `null`, целый `orderNumber` или `null`, тема, статус `open`, `in_progress`, `resolved` или `closed`, а также UTC-времена `createdAt` и `updatedAt`. Полный тикет также содержит `description`. Сообщение содержит UUID `id`, `ticketId`, `authorId`, `clientMessageId`, роль автора, номер `seq`, `text` и `createdAt`. Черновик содержит UUID `id`, `ticketId`, `sourceMessageId`, `text` и `createdAt`.
 
 Для списка тикетов `cursor` и `status` необязательны. Тикеты возвращаются от новых к старым по паре `createdAt, id`. `cursor` — UUID последнего тикета предыдущей страницы. При исчерпании списка `nextCursor` равен `null`.
+
+В `draftSchema` необязательны `citations`, `triggerSeq` и `needsHuman`. Отсутствие `citations` допустимо для старых событий. Если поле задано, это массив до трёх цитат. У `draftCitationSchema` необязателен `excerpt` (до 480 символов). Обязательны `sourceId` и `title`.
 
 `/mine` показывает заявки клиента или назначения оператора. В `/queue` попадают открытые заявки, готовые к назначению оператору. Оператор занимает заявку через `claim` и закрывает только назначенную ему заявку. Неудачная гонка за назначение возвращает `409`.
 
@@ -80,11 +91,11 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 | Топик из `kafkaTopics` | Схема | Поля `payload` |
 | --- | --- | --- |
 | `support.message.created.v1` | `kafkaMessageCreatedSchema` | `id`, `authorId`, `authorRole`, `text`, `createdAt` |
-| `ai.draft.ready.v1` | `kafkaDraftReadySchema` | `id`, `sourceMessageId`, `text`, `createdAt`, `citations?` |
+| `ai.draft.ready.v1` | `kafkaDraftReadySchema` | `id`, `sourceMessageId`, `text`, `createdAt`, `citations?`, `triggerSeq?`, `needsHuman?` |
 
 API записывает `support.message.created.v1` для диалога с оператором в outbox в транзакции с сообщением. При передаче от бота туда попадает последнее сообщение клиента. Relay отправляет событие в Kafka с ключом `ticketId` и устанавливает `published_at` после подтверждения брокера. Доставка допускает повтор. Worker сохраняет запись inbox и задачу для генерации черновика в одной транзакции, а offset подтверждает после коммита. Для повреждённых событий inbox сохраняет причину отклонения перед подтверждением offset.
 
-Worker создаёт задачу на сообщение клиента, захватывает её на 30 секунд и делает до трёх попыток. Завершение под действующей арендой сохраняет результат, `Draft` и событие в AI outbox в одной транзакции. `citations` содержит до трёх объектов `{ sourceId, title }` из результатов поиска. Пустой массив означает отсутствие цитируемых правил. Поле может отсутствовать у событий, созданных до BE09.
+Worker создаёт задачу на сообщение клиента, захватывает её на 30 секунд и делает до трёх попыток. Завершение под действующей арендой сохраняет результат, `Draft` и событие в AI outbox в одной транзакции. `citations` содержит до трёх объектов `{ sourceId, title, excerpt? }` из результатов поиска. Пустой массив означает отсутствие цитируемых правил. Поле может отсутствовать у событий, созданных до BE09.
 
 API применяет `ai.draft.ready.v1`, если исходное сообщение остаётся последним сообщением клиента или оператора в открытой заявке. Повторный event ID и устаревшие результаты не меняют проекцию. REST возвращает `{ draft: null }`, пока актуального черновика нет.
 

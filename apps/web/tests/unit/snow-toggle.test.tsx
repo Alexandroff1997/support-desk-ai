@@ -1,8 +1,8 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { SnowProvider } from '../../src/features/snow/ui/snow-provider';
-import { SnowToggle } from '../../src/features/snow/ui/snow-toggle';
+import { SnowProvider } from '../../src/features/appearance/ui/snow-provider';
+import { SnowToggle } from '../../src/features/appearance/ui/snow-toggle';
 
 describe('SnowToggle', () => {
   it('starts disabled and synchronizes toggles while enabling and disabling the snow layer', async () => {

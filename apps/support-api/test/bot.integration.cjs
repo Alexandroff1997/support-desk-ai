@@ -128,6 +128,37 @@ void test(
     await internal('claim').set('Origin', origin).expect(400);
 
     await t.test(
+      'replays immediate handoff without duplicating history or outbox',
+      async () => {
+        const input = {
+          subject: 'Помощь',
+          description: 'Позовите оператора',
+          clientRequestId: randomUUID(),
+        };
+        const ticket = await create(input);
+        const replay = await create(input);
+        assert.equal(replay.id, ticket.id);
+        for (const result of [ticket, replay]) {
+          assert.equal(result.botState, 'waiting_agent');
+          assert.ok(!('handoff' in result));
+        }
+        const items = await history(ticket.id);
+        assert.deepEqual(items.map(({ authorRole }) => authorRole), [
+          'customer',
+          'system',
+        ]);
+        const rows = await db.query(
+          'SELECT payload FROM support.outbox WHERE event_key = $1',
+          [ticket.id],
+        );
+        assert.equal(rows.length, 1);
+        assert.equal(rows[0].payload.payload.id, items[0].id);
+        const view = await get(path(ticket.id), agent).expect(200);
+        assert.equal(view.body.handoff.reason, 'requested');
+      },
+    );
+
+    await t.test(
       'debounces messages, rejects stale generation and confirms exactly once',
       async () => {
         const data = {

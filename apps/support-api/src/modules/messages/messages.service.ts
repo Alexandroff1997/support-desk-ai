@@ -13,11 +13,11 @@ import {
 } from '@support-desk/contracts';
 import type { EntityManager } from 'typeorm';
 import { PgService } from '../../platform/db/pg.service';
-import { isBotActive } from '../bot/bot-policy';
+import { isBotActive } from '../conversation/bot-policy';
 import { BotService } from '../bot/bot.service';
-import { botTicketColumns, type BotTicketRow } from '../bot/bot-store';
+import { botTicketColumns, type BotTicketRow } from '../conversation/bot-store';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
-import { appendMessage, enqueueCopilotMessage, messageColumns, toMessage, type MessageRow } from './message-store';
+import { appendMessage, enqueueCopilotMessage, messageColumns, toMessage, type MessageRow } from '../conversation/message-store';
 
 @Injectable()
 export class MessagesService {

@@ -1,8 +1,8 @@
 import type { Metadata, Viewport } from 'next';
 import { cookies } from 'next/headers';
 import type { ReactNode } from 'react';
-import { SnowProvider } from '../features/snow/ui/snow-provider';
-import { parseTheme, themeCookieName } from '../features/theme/model/theme-cookie';
+import { SnowProvider } from '../features/appearance/ui/snow-provider';
+import { parseTheme, themeCookieName } from '../features/appearance/model/theme-cookie';
 import { AppHeader } from '../widgets/app-header/app-header';
 import './globals.css';
 

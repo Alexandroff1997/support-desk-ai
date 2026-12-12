@@ -11,27 +11,21 @@ const request = require('supertest');
 const { DataSource } = require('typeorm');
 const { kafkaTopics } = require('@support-desk/contracts');
 const {
+  workerEntry,
+  loadAssistantTools,
+} = require('../../assistant-worker/test/worker-runtime.cjs');
+const {
   cases,
   measureRetrieval,
   assessDraft,
-} = require('../../assistant-worker/test/assistant-evaluation.cjs');
-const {
   FixtureAssistantModel,
   OpenAiAssistantModel,
-} = require('../../assistant-worker/dist/modules/assistant-worker/assistant-model');
-const {
   indexFixturePolicies,
   KnowledgeRepository,
-} = require('../../assistant-worker/dist/modules/assistant-worker/knowledge');
-const {
   DraftJobRepository,
-} = require('../../assistant-worker/dist/modules/assistant-worker/draft-job.repository');
-const {
   createAssistantModel,
-} = require('../../assistant-worker/dist/modules/assistant-worker/configured-model');
-const {
-  validateEnv: validateWorkerEnv,
-} = require('../../assistant-worker/dist/config/env.schema');
+  validateWorkerEnv,
+} = loadAssistantTools();
 
 const apiUrl = process.env.REST_TEST_DATABASE_URL;
 const apiMigrator = process.env.REST_TEST_MIGRATION_URL;
@@ -195,6 +189,29 @@ void test(
     if (!liveEvaluation) {
       assert.equal(await indexFixturePolicies(aiDb, fixture), 7);
       assert.equal(await indexFixturePolicies(aiDb, fixture), 7);
+      const runner = aiDb.createQueryRunner();
+      try {
+        await runner.startTransaction();
+        await runner.manager.query(
+          `UPDATE ai.chunks SET customer_visible = false
+            WHERE embedding_model = $1 AND source_id = 'shipping-times'`,
+          [fixture.embeddingModel],
+        );
+        const scoped = new KnowledgeRepository({
+          getDataSource: async () => runner.manager,
+        });
+        const query = 'Срок доставки';
+        const shipping = ({ sourceId }) => sourceId === 'shipping-times';
+        assert.ok((await scoped.find(fixture, query)).some(shipping));
+        const visible = await scoped.find(fixture, query, undefined, true);
+        assert.ok(!visible.some(shipping));
+      } finally {
+        try {
+          if (runner.isTransactionActive) await runner.rollbackTransaction();
+        } finally {
+          await runner.release();
+        }
+      }
       assert.equal(
         (await knowledge.find(fixture, 'Статус заказа и срок доставки')).length,
         3,
@@ -452,7 +469,7 @@ void test(
       await close(reservation);
       const child = spawn(
         process.execPath,
-        ['../../apps/assistant-worker/dist/main.js'],
+        [workerEntry],
         {
           env: {
             ...process.env,
