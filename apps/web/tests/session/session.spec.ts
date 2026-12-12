@@ -1,5 +1,5 @@
 import { setTheme } from '../helpers/set-theme';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 
 const apiOrigin = 'http://127.0.0.1:3101';
 const demoPassword = 'SupportDeskDemo123!';
@@ -53,6 +53,10 @@ test('customer login uses a real HttpOnly API session and guards SSR routes', as
   const loginHtml = await page.request.get('/login', { maxRedirects: 0 });
   expect(loginHtml.status()).toBe(307);
   expect(loginHtml.headers().location).toMatch(/\/tickets$/);
+
+  await page.goto('/desk');
+  await expect(page).toHaveURL(/\/tickets$/);
+  await expect(page.getByRole('heading', { name: 'Мои заявки' })).toBeVisible();
 });
 
 async function createSessionTicket(page: Page, scenario: string) {
@@ -95,36 +99,44 @@ test('operator login opens the queue', async ({ page }, testInfo) => {
   await page.screenshot({ path: testInfo.outputPath('desk-dark-desktop.png') });
 });
 
-test('customer is redirected from the operator desk to their tickets', async ({ page }) => {
+async function revokeSession(page: Page, request: APIRequestContext) {
+  const sessionCookie = (await page.context().cookies(page.url())).find(({ name }) => name === 'sid');
+  expect(sessionCookie?.value).toBeTruthy();
+
+  // An isolated request revokes the session without clearing the browser cookie.
+  const logout = await request.post(`${apiOrigin}/api/auth/logout`, {
+    headers: {
+      Cookie: `sid=${sessionCookie!.value}`,
+      Origin: new URL(page.url()).origin,
+    },
+  });
+  expect(logout.status()).toBe(204);
+}
+
+test('revoked server session is detected on focus and sends the user to login', async ({ page, request }) => {
+  // The customer list has no chat socket that could detect revocation before focus.
+  const tickets = page.waitForResponse((response) => new URL(response.url()).pathname === '/api/tickets/mine');
   await loginAsCustomer(page);
-  await page.goto('/desk');
-  await expect(page).toHaveURL(/\/tickets$/);
-  await expect(page.getByRole('heading', { name: 'Мои заявки' })).toBeVisible();
+  expect((await tickets).status()).toBe(200);
+  await revokeSession(page, request);
+
+  const me = page.waitForResponse('**/api/me');
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  expect((await me).status()).toBe(401);
+  await expect(page).toHaveURL('/login?reason=expired&returnTo=%2Ftickets');
+  await expect(page.getByText('Сессия завершилась. Войдите снова.')).toBeVisible();
 });
 
-test('revoked server session is detected on focus and sends the user to login', async ({ page, context, playwright, baseURL }) => {
+test('open chat detects revocation and resumes the same ticket after login', async ({ page, request }) => {
   await loginAsCustomer(page);
   const ticket = await createSessionTicket(page, 'revoked session');
   const returnTo = `${ticket.href}?probe=expired`;
+  const history = page.waitForResponse((response) => new URL(response.url()).pathname === `/api${ticket.href}/messages`);
   await page.goto(returnTo);
-  const sessionCookie = (await context.cookies(baseURL)).find(({ name }) => name === 'sid');
-  expect(sessionCookie?.value).toBeTruthy();
+  expect((await history).status()).toBe(200);
+  await revokeSession(page, request);
 
-  const revoker = await playwright.request.newContext({ baseURL: apiOrigin });
-  try {
-    const logout = await revoker.post('/api/auth/logout', {
-      headers: {
-        Cookie: `sid=${sessionCookie!.value}`,
-        Origin: 'http://127.0.0.1:3100',
-      },
-    });
-    expect(logout.status()).toBe(204);
-  } finally {
-    await revoker.dispose();
-  }
-
-  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page).toHaveURL(/\/login\?reason=expired&returnTo=%2Ftickets%2F[0-9a-f-]{36}%3Fprobe%3Dexpired$/i);
+  await expect(page).toHaveURL(`/login?reason=expired&returnTo=${encodeURIComponent(returnTo)}`);
   await expect(page.getByText('Сессия завершилась. Войдите снова.')).toBeVisible();
   await page.getByLabel('Электронная почта').fill('customer1@example.test');
   await page.getByLabel('Пароль').fill(demoPassword);
