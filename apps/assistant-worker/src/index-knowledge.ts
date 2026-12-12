@@ -19,6 +19,7 @@ const policiesSchema = z
         .regex(/^[a-zA-Z0-9._-]+$/),
       title: z.string().trim().min(1).max(160),
       text: z.string().trim().min(1).max(4000),
+      customerVisible: z.boolean().optional(),
     }),
   )
   .min(1)

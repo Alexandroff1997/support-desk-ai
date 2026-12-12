@@ -13,10 +13,19 @@ export class DraftAttemptBudget {
   private readonly deadline: number;
   private readonly timer: ReturnType<typeof setTimeout>;
 
-  constructor(leaseRemainingMs: number) {
+  constructor(
+    leaseRemainingMs: number,
+    budgetOptions = {
+      reserveMs: completionReserveMs,
+      maxExternalMs: externalBudgetMs,
+    },
+  ) {
     const budget = Math.max(
       0,
-      Math.min(externalBudgetMs, leaseRemainingMs - completionReserveMs),
+      Math.min(
+        budgetOptions.maxExternalMs,
+        leaseRemainingMs - budgetOptions.reserveMs,
+      ),
     );
     this.deadline = this.startedAt + budget;
     this.timer = setTimeout(

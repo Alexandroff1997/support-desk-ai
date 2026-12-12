@@ -1,4 +1,4 @@
-import type { Message, Ticket } from '@support-desk/contracts';
+import type { BotActionRequest, Message, Ticket } from '@support-desk/contracts';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { TicketStatus } from '../../entities/ticket/ui/ticket-status';
@@ -26,12 +26,17 @@ type TicketWorkspaceProps = {
   sessionAction: ReactNode;
   actions?: ReactNode;
   resolutionPrompt?: ReactNode;
+  botControls?: ReactNode;
+  handoffSummary?: ReactNode;
+  botAction?: (action: BotActionRequest) => void;
+  botActionPending?: boolean;
   composer: MessageComposerProps;
 };
 
 export function TicketWorkspace({
   ticket, messages, ticketList, listLink, theme, currentUserId,
-  newTicketHref, sessionAction, actions, resolutionPrompt, composer, earlierMessages, outgoingMessages = [], onRetry,
+  newTicketHref, sessionAction, actions, resolutionPrompt, botControls, botAction, botActionPending, handoffSummary,
+  composer, earlierMessages, outgoingMessages = [], onRetry,
 }: TicketWorkspaceProps) {
   const timeline = [...messages, ...outgoingMessages];
   const first = timeline.at(0);
@@ -49,6 +54,7 @@ export function TicketWorkspace({
           lastId={last && messageKey(last)}
           composer={<>
             {resolutionPrompt}
+            {botControls}
             <MessageComposer {...composer} />
           </>}
           header={(
@@ -65,12 +71,15 @@ export function TicketWorkspace({
                 <summary><Icon name="chevron" />Описание</summary>
                 <p>{ticket.description}</p>
               </details>
+              {handoffSummary}
               {actions && <div className="ticket-actions">{actions}</div>}
             </section>
           )}
         >
           {earlierMessages}
-          <ChatTimeline messages={timeline} currentUserId={currentUserId} onRetry={onRetry} />
+          <ChatTimeline messages={timeline} currentUserId={currentUserId} onRetry={onRetry}
+            botConfirmationMessageId={ticket.botState === 'awaiting_confirmation' ? ticket.botConfirmationMessageId : undefined}
+            onBotAction={botAction} botActionPending={botActionPending} />
         </ChatScrollRegion>
       </section>
     </div>

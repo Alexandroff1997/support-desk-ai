@@ -7,6 +7,7 @@ import {
   ticketSchema,
   type CreateMessageRequest,
   type CreateTicketRequest,
+  type BotActionRequest,
   type TicketResolutionRequest,
 } from '@support-desk/contracts';
 import { browserClient } from '../../../shared/api/browser-client';
@@ -51,6 +52,10 @@ export function claimTicket(id: string) {
 
 export function updateTicketResolution(id: string, action: TicketResolutionRequest['action']) {
   return browserClient(`${ticketPath(id)}/resolution`, ticketSchema, { method: 'POST', body: { action } });
+}
+
+export function sendBotAction(id: string, input: BotActionRequest) {
+  return browserClient(`${ticketPath(id)}/bot-action`, ticketSchema, { method: 'POST', body: input });
 }
 
 export function closeTicket(id: string) {

@@ -25,6 +25,7 @@
     "test:e2e": "pnpm run build:contracts && node --experimental-vm-modules ./node_modules/jest/bin/jest.js --config ./test/jest-e2e.json",
     "test:integration": "node --test test/rest.integration.cjs",
     "test:events": "node --test test/realtime.integration.cjs",
+    "test:bot": "node --test test/bot.integration.cjs",
     "test:ai": "node --test test/assistant.integration.cjs"
   },
   "dependencies": {

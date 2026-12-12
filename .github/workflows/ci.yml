@@ -167,6 +167,15 @@ jobs:
             EVENTS_TEST_KAFKA_BROKERS="$KAFKA_BROKERS" \
             pnpm --filter @support-desk/api run test:ai
 
+      - name: Verify first-line support state transitions and recovery
+        run: |
+          set -a
+          . ./.env
+          set +a
+          REST_TEST_DATABASE_URL="$API_DATABASE_URL" \
+            REST_TEST_MIGRATION_URL="$API_MIGRATION_DATABASE_URL" \
+            pnpm --filter @support-desk/api run test:bot
+
       - name: Reset browser fixtures before chat tests
         run: |
           pnpm infra:compose exec -T postgres sh -ec \

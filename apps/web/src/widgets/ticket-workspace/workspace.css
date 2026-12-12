@@ -168,6 +168,45 @@
 .resolution-prompt__hint { margin-top: 3px; color: var(--support-muted); font-size: 13px; }
 .resolution-prompt__actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
+.bot-controls {
+  pointer-events: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: min(calc(100% - var(--chat-gutter) * 2), 42rem);
+  margin: 0 auto 8px;
+  padding: 9px 12px;
+  border: 1px solid var(--support-border);
+  border-radius: 14px;
+  background: var(--support-panel);
+  box-shadow: var(--support-composer-shadow);
+}
+.bot-controls__identity { display: flex; align-items: center; gap: 9px; min-width: 0; }
+.bot-controls__avatar { display: grid; place-items: center; width: 34px; height: 34px; flex: none; border-radius: 50%; background: var(--support-avatar); color: var(--support-action); }
+.bot-controls__avatar svg { width: 21px; height: 21px; }
+.bot-controls__identity strong, .bot-controls__state { display: block; }
+.bot-controls__identity strong { font-size: 13px; }
+.bot-controls__state { margin-top: 2px; color: var(--support-muted); font-size: 12px; }
+.bot-controls > .app-action { min-height: 36px; padding-inline: 10px; font-size: 13px; }
+.bot-controls > .app-action svg { width: 16px; height: 16px; }
+.bot-controls__waiting { flex-basis: 100%; margin: 0; color: var(--support-muted); font-size: 13px; line-height: 1.45; }
+.bot-controls > .ticket-action-error { flex-basis: 100%; margin: 0; }
+.bot-quick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; max-width: min(88%, 42rem); margin: 5px 0 0; }
+.bot-quick-actions > .app-action { min-height: 34px; padding: 5px 9px; font-size: 12px; }
+.bot-quick-actions__stale { color: var(--support-muted); font-size: 12px; }
+.handoff-summary { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--support-border); border-inline-start: 3px solid var(--support-action); border-radius: 10px; background: var(--support-panel); }
+.handoff-summary > div { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 13px; }
+.handoff-summary svg { width: 17px; height: 17px; color: var(--support-action); }
+.handoff-summary > div span { color: var(--support-muted); }
+.handoff-summary p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.bubble-author { display: block; margin: 0 0 3px; color: var(--support-action); font-size: 12px; font-weight: 700; }
+.bubble--system { width: 100%; max-width: 100%; align-items: center; margin-block: 4px; }
+.bubble--system .bubble-text { max-width: min(90%, 42rem); border: 1px solid var(--support-border); background: var(--support-panel); text-align: center; font-size: 13px; }
+.bubble--system .bubble-text::after, .bubble--system .bubble-text::before { display: none; }
+.bubble--system .bubble-author { color: var(--support-muted); }
+
 .conversation {
   position: relative;
   display: flex;
@@ -233,6 +272,7 @@
 .bubble-receipt { display: inline-flex; color: var(--support-action); }
 .bubble-receipt svg { width: 14px; height: 14px; stroke-width: 1.8; }
 .bubble-avatar { display: none; }
+.bubble--bot .bubble-avatar { display: inline-grid; width: 19px; height: 19px; margin-inline-end: 5px; vertical-align: middle; }
 .bubble[data-direction=incoming]:is([data-group-position=first], [data-group-position=middle]) .bubble-text { border-bottom-left-radius: 5px; }
 .bubble[data-direction=incoming]:is([data-group-position=middle], [data-group-position=last]) .bubble-text { border-top-left-radius: 5px; }
 .bubble[data-direction=outgoing]:is([data-group-position=first], [data-group-position=middle]) .bubble-text { border-bottom-right-radius: 5px; }
@@ -297,4 +337,7 @@
   .chat-heading .ticket-status { padding-inline: 6px; font-size: 12px; }
   .ticket-description summary { min-height: 44px; }
   .bubble { max-width: 92%; }
+  .bot-controls { width: calc(100% - var(--chat-gutter) * 2); }
+  .bot-controls > .app-action { width: 100%; justify-content: center; }
+  .bot-quick-actions { max-width: 92%; }
 }

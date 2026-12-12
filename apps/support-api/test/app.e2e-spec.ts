@@ -83,6 +83,7 @@ describe('AppController (e2e)', () => {
       '/api/tickets/mine',
       '/api/tickets/queue',
       '/api/tickets/{ticketId}',
+      '/api/tickets/{ticketId}/bot-action',
       '/api/tickets/{ticketId}/claim',
       '/api/tickets/{ticketId}/close',
       '/api/tickets/{ticketId}/draft',
@@ -95,6 +96,7 @@ describe('AppController (e2e)', () => {
     expect(
       body.paths['/'].get.responses['200'].content['text/html'].schema,
     ).toEqual({ type: 'string' });
+    expect(body.paths['/api/tickets/{ticketId}/bot-action'].post.responses['200']).toBeDefined();
     const readiness = body.paths['/health/ready'].get.responses;
     for (const status of ['400', '503']) {
       const response = readiness[status].content['application/json'].schema;

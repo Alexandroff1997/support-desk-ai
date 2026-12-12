@@ -52,20 +52,27 @@ const policies = [
   },
 ] as const;
 
+type IndexablePolicy = PolicySource & { topic?: string; customerVisible?: boolean };
+
 export async function indexFixturePolicies(
   db: DataSource,
   model: AssistantModel,
 ): Promise<number> {
-  return indexPolicies(db, model, policies, false);
+  return indexPolicies(
+    db,
+    model,
+    policies.map((policy) => ({ ...policy, customerVisible: true })),
+    false,
+  );
 }
 
 export async function indexPolicies(
   db: DataSource,
   model: AssistantModel,
-  sources: readonly (PolicySource & { topic?: string })[],
+  sources: readonly IndexablePolicy[],
   replaceExisting = true,
 ): Promise<number> {
-  const chunks: Array<PolicySource & { vector: string }> = [];
+  const chunks: Array<IndexablePolicy & { vector: string }> = [];
   for (const policy of sources) {
     const embedding =
       model instanceof FixtureAssistantModel && policy.topic
@@ -83,16 +90,18 @@ export async function indexPolicies(
     }
     for (const chunk of chunks) {
       await manager.query(
-        `INSERT INTO ai.chunks (embedding_model, source_id, title, content, embedding)
-         VALUES ($1, $2, $3, $4, $5::extensions.vector)
+        `INSERT INTO ai.chunks (embedding_model, source_id, title, content, embedding, customer_visible)
+         VALUES ($1, $2, $3, $4, $5::extensions.vector, $6)
          ON CONFLICT (embedding_model, source_id) DO UPDATE
-         SET title = EXCLUDED.title, content = EXCLUDED.content, embedding = EXCLUDED.embedding`,
+         SET title = EXCLUDED.title, content = EXCLUDED.content, embedding = EXCLUDED.embedding,
+             customer_visible = EXCLUDED.customer_visible`,
         [
           model.embeddingModel,
           chunk.sourceId,
           chunk.title,
           chunk.text,
           chunk.vector,
+          chunk.customerVisible ?? false,
         ],
       );
     }
@@ -108,6 +117,7 @@ export class KnowledgeRepository {
     model: AssistantModel,
     question: string,
     signal?: AbortSignal,
+    customerVisibleOnly = false,
   ): Promise<PolicySource[]> {
     signal?.throwIfAborted();
     const embedding = await model.embed(question, signal, 'query');
@@ -119,12 +129,14 @@ export class KnowledgeRepository {
        FROM ai.chunks
        WHERE embedding_model = $2
          AND (embedding OPERATOR(extensions.<=>) $1::extensions.vector) <= $3
+         AND (NOT $4::boolean OR customer_visible)
        ORDER BY embedding OPERATOR(extensions.<=>) $1::extensions.vector, source_id
        LIMIT 3`,
       [
         JSON.stringify(embedding),
         model.embeddingModel,
         model.maxCosineDistance ?? 0.35,
+        customerVisibleOnly,
       ],
     );
   }

@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
-import { demoDraft, demoMessages, demoTickets } from './fixtures/ticket-data.ts';
+import { ticketSummarySchema } from '@support-desk/contracts';
+import { botDemoMessages, botDemoTicket, demoDraft, demoMessages, demoTickets } from './fixtures/ticket-data.ts';
 
 const port = Number(process.env.PORT ?? 3101);
 const customer = {
@@ -24,6 +25,7 @@ const emptyAssignedTicket = {
   status: 'in_progress',
 };
 const tickets = [...demoTickets, emptyAssignedTicket];
+const summaryProjection = ticketSummarySchema.strip();
 const messageStates = new Map();
 
 function json(response, status, data, headers = {}) {
@@ -44,7 +46,7 @@ function messagesFor(request, id) {
   const sid = sessionId(request);
   if (!sid) return [];
   const key = `${decodeURIComponent(sid)}:${id}`;
-  if (!messageStates.has(key)) messageStates.set(key, id === ticket.id ? [...demoMessages] : []);
+  if (!messageStates.has(key)) messageStates.set(key, id === ticket.id ? [...demoMessages] : id === botDemoTicket.id ? [...botDemoMessages] : []);
   return messageStates.get(key);
 }
 
@@ -89,11 +91,10 @@ const server = createServer(async (request, response) => {
   }
   if (request.method === 'GET' && ['/api/tickets/mine', '/api/tickets/queue'].includes(url.pathname)) {
     const items = url.pathname.endsWith('/queue')
-      ? tickets.filter((item) => item.status === 'open' && item.assigneeId === null)
+      ? tickets.filter((item) => item.status === 'open' && item.assigneeId === null &&
+        (!item.botState || item.botState === 'waiting_agent'))
       : user.role === 'agent' ? tickets.filter((item) => item.assigneeId === user.id) : tickets;
-    const summaries = items.map((item) => Object.fromEntries(
-      Object.entries(item).filter(([name]) => name !== 'description'),
-    ));
+    const summaries = items.map((item) => summaryProjection.parse(item));
     json(response, 200, { items: summaries, nextCursor: null });
     return;
   }

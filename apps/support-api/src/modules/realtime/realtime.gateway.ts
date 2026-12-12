@@ -37,6 +37,7 @@ type ClientEvents = {
 };
 type ServerEvents = {
   [socketEvents.ticketStatusChanged]: (event: SocketTicketStatusChanged) => void;
+  [socketEvents.ticketQueueChanged]: () => void;
   [socketEvents.messageCreated]: (message: Message) => void;
   [socketEvents.draftUpdated]: (draft: Draft) => void;
 };
@@ -61,6 +62,7 @@ type RealtimeServer = Server<
 const sessionRoom = (id: string) => `session:${id}`;
 const ticketRoom = (id: string) => `ticket:${id}`;
 const draftRoom = (id: string) => `ticket:${id}:draft`;
+const agentRoom = 'agents';
 
 @WebSocketGateway({ maxHttpBufferSize: 16_384 })
 export class RealtimeGateway
@@ -102,8 +104,8 @@ export class RealtimeGateway
         },
       );
     });
-    this.unsubscribeTicketStatus = this.tickets.onStatusChanged((ticketId) =>
-      server.to(ticketRoom(ticketId)).emit(socketEvents.ticketStatusChanged, { ticketId }),
+    this.unsubscribeTicketStatus = this.tickets.onStatusChanged((ticketId, queueChanged) =>
+      this.publishTicketStatus(ticketId, queueChanged),
     );
     this.unsubscribe = this.auth.onSessionRevoked((id) =>
       server.in(sessionRoom(id)).disconnectSockets(true),
@@ -132,6 +134,7 @@ export class RealtimeGateway
       Math.max(0, session.expiresAt.getTime() - Date.now()),
     ).unref();
     if (session.user.role === 'agent') {
+      await socket.join(agentRoom);
       const refresh = () => {
         void this.presence.refresh(session.user.id, socket.id);
       };
@@ -200,6 +203,11 @@ export class RealtimeGateway
     this.server
       ?.to(ticketRoom(message.ticketId))
       .emit(socketEvents.messageCreated, message);
+  }
+
+  publishTicketStatus(ticketId: string, queueChanged = false): void {
+    this.server?.to(ticketRoom(ticketId)).emit(socketEvents.ticketStatusChanged, { ticketId });
+    if (queueChanged) this.server?.to(agentRoom).emit(socketEvents.ticketQueueChanged);
   }
 
   publishDraft(draft: Draft): void {

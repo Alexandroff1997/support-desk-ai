@@ -134,8 +134,13 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
          JOIN support.ticket_drafts d ON d.ticket_id = t.id
          JOIN support.messages m ON m.id = d.source_message_id
                               AND m.ticket_id = t.id
-                              AND m.seq = t.last_message_seq
-        WHERE t.id = $1 AND t.status <> 'closed'`,
+                              AND m.author_role = 'customer'
+        WHERE t.id = $1 AND t.status <> 'closed'
+          AND (t.bot_state IS NULL OR t.bot_state = 'waiting_agent')
+          AND m.seq = (
+            SELECT seq FROM support.messages WHERE ticket_id = t.id AND author_role IN ('customer', 'agent')
+            ORDER BY seq DESC LIMIT 1
+          )`,
       [ticketId],
     );
     const row = rows[0];
@@ -332,19 +337,23 @@ export class EventsService implements OnApplicationBootstrap, OnModuleDestroy {
       const [ticket] = await manager.query<
         {
           status: string;
-          last_message_seq: number;
+          bot_state: string | null;
         }[]
       >(
-        'SELECT status, last_message_seq FROM support.tickets WHERE id = $1 FOR UPDATE',
+        'SELECT status, bot_state FROM support.tickets WHERE id = $1 FOR UPDATE',
         [event.ticketId],
       );
-      if (!ticket || ticket.status === 'closed') return null;
+      if (!ticket || ticket.status === 'closed' || (ticket.bot_state && ticket.bot_state !== 'waiting_agent')) {
+        return null;
+      }
 
-      const [source] = await manager.query<{ seq: number }[]>(
-        'SELECT seq FROM support.messages WHERE id = $1 AND ticket_id = $2',
-        [event.payload.sourceMessageId, event.ticketId],
+      const [source] = await manager.query<{ id: string; seq: number; author_role: string }[]>(
+        `SELECT id, seq, author_role FROM support.messages
+          WHERE ticket_id = $1 AND author_role IN ('customer', 'agent')
+          ORDER BY seq DESC LIMIT 1`,
+        [event.ticketId],
       );
-      if (!source || source.seq !== ticket.last_message_seq) return null;
+      if (source?.author_role !== 'customer' || source.id !== event.payload.sourceMessageId) return null;
 
       await manager.query(
         'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',

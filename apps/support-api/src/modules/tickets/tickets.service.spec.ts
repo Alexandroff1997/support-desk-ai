@@ -27,6 +27,7 @@ function serviceReturning(rows: unknown[]) {
   const service = new TicketsService(
     { getDataSource: async () => ({ query }) } as never,
     {} as never,
+    { get: () => false } as never,
   );
   return { service, query };
 }

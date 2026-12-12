@@ -4,11 +4,12 @@ import { beforeEach, expect, it, vi } from 'vitest';
 import { TicketDashboard } from '../../src/widgets/ticket-list/ticket-dashboard';
 import { ApiError } from '../../src/shared/api/api-error';
 
-const { claimTicketMock, getTicketMock, listTicketsMock, pushMock } = vi.hoisted(() => ({
+const { claimTicketMock, getTicketMock, listTicketsMock, pushMock, socketMock } = vi.hoisted(() => ({
   claimTicketMock: vi.fn(),
   getTicketMock: vi.fn(),
   listTicketsMock: vi.fn(),
   pushMock: vi.fn(),
+  socketMock: { on: vi.fn(), off: vi.fn(), connect: vi.fn(), disconnect: vi.fn() },
 }));
 
 vi.mock('../../src/entities/ticket/api/tickets', async (importOriginal) => {
@@ -16,6 +17,7 @@ vi.mock('../../src/entities/ticket/api/tickets', async (importOriginal) => {
   return { ...actual, claimTicket: claimTicketMock, getTicket: getTicketMock, listTickets: listTicketsMock };
 });
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: pushMock }) }));
+vi.mock('../../src/entities/session/model/socket-provider', () => ({ useSessionSocket: () => socketMock }));
 
 const ticket = {
   id: 'ecb0642f-3d88-4a18-a045-f9029aab5e4a',
@@ -43,6 +45,10 @@ beforeEach(() => {
   getTicketMock.mockReset();
   listTicketsMock.mockReset();
   pushMock.mockReset();
+  socketMock.on.mockReset();
+  socketMock.off.mockReset();
+  socketMock.connect.mockReset();
+  socketMock.disconnect.mockReset();
   listTicketsMock.mockResolvedValue({ items: [ticket], nextCursor: null });
 });
 

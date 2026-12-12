@@ -4,6 +4,9 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import {
   assistantTicketContextSchema,
+  botClaimResponseSchema,
+  type BotClaimResponse,
+  type BotCompleteRequest,
   orderToolResultSchema,
   type AssistantTicketContext,
   type OrderToolResult,
@@ -67,8 +70,64 @@ export class SupportClient {
     }
   }
 
+  async claimBot(signal?: AbortSignal): Promise<BotClaimResponse['job']> {
+    const url = new URL('/internal/assistant/bot/claim', this.baseUrl);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: { Authorization: this.authorization },
+        redirect: 'error',
+        signal: externalRequestSignal(3_000, signal),
+      });
+      if (response.status === 404) {
+        await response.body?.cancel();
+        return null;
+      }
+      if (!response.ok) {
+        await response.body?.cancel();
+        throw new AssistantFailure(
+          `Bot claim HTTP ${response.status}`,
+          response.status === 429 || response.status >= 500,
+        );
+      }
+      return botClaimResponseSchema.parse(await response.json()).job;
+    } catch (error) {
+      if (error instanceof AssistantFailure) throw error;
+      throw new AssistantFailure('Bot claim unavailable', true);
+    }
+  }
+
+  async completeBot(
+    request: BotCompleteRequest,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    const url = new URL('/internal/assistant/bot/complete', this.baseUrl);
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: this.authorization,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(request),
+        redirect: 'error',
+        signal: externalRequestSignal(3_000, signal),
+      });
+      if (response.status !== 204) {
+        await response.body?.cancel();
+        throw new AssistantFailure(
+          `Bot completion HTTP ${response.status}`,
+          response.status === 429 || response.status >= 500,
+        );
+      }
+    } catch (error) {
+      if (error instanceof AssistantFailure) throw error;
+      throw new AssistantFailure('Bot completion unavailable', true);
+    }
+  }
+
   async orderStatus(
-    job: DraftJob,
+    job: Pick<DraftJob, 'ticketId' | 'sourceMessageId'>,
     orderNumber: number,
     signal?: AbortSignal,
   ): Promise<OrderToolResult> {
