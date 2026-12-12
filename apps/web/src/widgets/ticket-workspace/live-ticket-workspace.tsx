@@ -1,9 +1,9 @@
 'use client';
 
-import type { MessageHistoryResponse, Ticket, TicketResolutionRequest, User } from '@support-desk/contracts';
+import type { BotActionRequest, BotHandoffReason, MessageHistoryResponse, Ticket, TicketResolutionRequest, User } from '@support-desk/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { claimTicket, closeTicket, getTicket, listCategories, sendTicketMessage, updateTicketResolution } from '../../entities/ticket/api/tickets';
+import { claimTicket, closeTicket, getTicket, listCategories, sendBotAction, sendTicketMessage, updateTicketResolution } from '../../entities/ticket/api/tickets';
 import { ticketKeys } from '../../entities/ticket/model/ticket-keys';
 import { useTicketList } from '../../entities/ticket/model/use-ticket-list';
 import { useTicketDraft } from '../../entities/ticket/model/use-ticket-draft';
@@ -17,12 +17,24 @@ import { Dialog } from '../../shared/ui/dialog';
 import { Icon } from '../../shared/ui/icon';
 import { TicketList } from '../ticket-list/ticket-list';
 import { TicketWorkspace } from './ticket-workspace';
+import { findCopilotTrigger } from './copilot-trigger';
 
 type Props = {
   initialTicket: Ticket;
   initialHistory: MessageHistoryResponse;
   user: User;
   theme: Theme;
+};
+
+const handoffReasonLabels: Record<BotHandoffReason, string> = {
+  requested: 'Клиент попросил оператора',
+  insufficient_evidence: 'Недостаточно достоверной информации',
+  needs_agent: 'Нужно участие специалиста',
+  clarification_limit: 'Исчерпан лимит уточнений',
+  solution_limit: 'Не удалось подобрать решение',
+  reply_limit: 'Достигнут лимит ответов бота',
+  provider_error: 'Ошибка ИИ-провайдера',
+  disabled: 'Автоматическая поддержка отключена',
 };
 
 export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme }: Props) {
@@ -53,10 +65,8 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
   const assignedHere = ticket.assigneeId === user.id;
   const readOnlyReason = ticket.status === 'closed' ? 'Заявка закрыта.'
     : operator && !assignedHere ? 'Сообщения может отправлять назначенный оператор.' : undefined;
-  const lastMessage = history.latestMessage;
-  const draft = useTicketDraft(id, operator && !readOnlyReason && lastMessage?.authorRole === 'customer'
-    ? lastMessage
-    : undefined);
+  const copilotTrigger = operator && !readOnlyReason ? findCopilotTrigger(history.messages) : undefined;
+  const draft = useTicketDraft(id, copilotTrigger);
   const categories = useQuery({
     queryKey: ticketKeys.categories,
     queryFn: ({ signal }) => listCategories(signal),
@@ -91,6 +101,12 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
     },
     onSettled: refreshTicket,
   });
+  const botAction = useMutation({
+    mutationFn: (action: BotActionRequest) => sendBotAction(id, action),
+    onSuccess: (updatedTicket) => queryClient.setQueryData(detailKey, updatedTicket),
+    onSettled: refreshTicket,
+  });
+  const activeBot = !operator && ticket.botState !== undefined && ticket.botState !== 'closed' && ticket.status !== 'closed';
 
   async function transmit({ text, clientMessageId }: OutgoingMessage): Promise<'blocked' | void> {
     inFlight.current.add(clientMessageId);
@@ -191,6 +207,35 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
       {errorNotice}
     </div>
   );
+  const botControls = activeBot && (
+    <div className="bot-controls" aria-label="Виртуальный помощник">
+      <div className="bot-controls__identity">
+        <span className="bot-controls__avatar" aria-hidden="true"><Icon name="rabbit" /></span>
+        <span>
+          <strong>Виртуальный помощник</strong>
+          <span className="bot-controls__state" role="status" aria-live="polite">
+            {ticket.botState === 'answering' && 'Готовит ответ…'}
+            {ticket.botState === 'waiting_customer' && 'Ждём вашего ответа'}
+            {ticket.botState === 'awaiting_confirmation' && 'Проверьте, помогло ли решение'}
+            {ticket.botState === 'waiting_agent' && 'Оператор подключится, когда освободится'}
+          </span>
+        </span>
+      </div>
+      {ticket.botState === 'waiting_agent'
+        ? <p className="bot-controls__waiting">Передали обращение оператору. Он подключится к диалогу, как только освободится. Переписка сохранена.</p>
+        : <Button variant="secondary" disabled={botAction.isPending}
+          onClick={() => botAction.mutate({ action: 'handoff' })}>
+          <Icon name="headset" />Позвать оператора
+        </Button>}
+      {botAction.isError && <p role="alert" className="ticket-action-error text-sm text-error">Не удалось выполнить действие. Попробуйте ещё раз.</p>}
+    </div>
+  );
+  const handoffSummary = operator && ticket.handoff && (
+    <section className="handoff-summary" aria-label="Передача от ИИ-помощника">
+      <div><Icon name="rabbit" /><strong>Передано от ИИ-помощника</strong><span>{handoffReasonLabels[ticket.handoff.reason]}</span></div>
+      <p>{ticket.handoff.summary}</p>
+    </section>
+  );
 
   return (
     <TicketWorkspace
@@ -210,6 +255,10 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
       )}
       actions={actions}
       resolutionPrompt={resolutionPrompt}
+      botControls={botControls}
+      botAction={operator ? undefined : (action) => botAction.mutate(action)}
+      botActionPending={botAction.isPending}
+      handoffSummary={handoffSummary}
       composer={{
         ...draft,
         draft: draft.draft && { ...draft.draft, category },

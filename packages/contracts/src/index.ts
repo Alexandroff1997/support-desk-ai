@@ -67,6 +67,36 @@ export const ticketStatusSchema = z.enum([
 ]);
 export type TicketStatus = z.infer<typeof ticketStatusSchema>;
 
+export const botStateSchema = z.enum([
+  'answering',
+  'waiting_customer',
+  'awaiting_confirmation',
+  'waiting_agent',
+  'closed',
+]);
+export type BotState = z.infer<typeof botStateSchema>;
+
+export const botHandoffReasonSchema = z.enum([
+  'requested',
+  'insufficient_evidence',
+  'needs_agent',
+  'clarification_limit',
+  'solution_limit',
+  'reply_limit',
+  'provider_error',
+  'disabled',
+]);
+export type BotHandoffReason = z.infer<typeof botHandoffReasonSchema>;
+
+export const botActionRequestSchema = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('handoff'), messageId: uuidSchema.optional() }),
+  z.strictObject({
+    action: z.enum(['confirm', 'continue']),
+    messageId: uuidSchema,
+  }),
+]);
+export type BotActionRequest = z.infer<typeof botActionRequestSchema>;
+
 export const ticketResolutionRequestSchema = z
   .object({ action: z.enum(['answer', 'confirm', 'continue']) })
   .strict();
@@ -81,6 +111,7 @@ export const ticketSummarySchema = z
     orderNumber: positiveIntSchema.nullable(),
     subject: z.string().min(1).max(ticketSubjectMaxLength),
     status: ticketStatusSchema,
+    botState: botStateSchema.optional(),
     createdAt: utcDateTimeSchema,
     updatedAt: utcDateTimeSchema,
   })
@@ -89,6 +120,11 @@ export type TicketSummary = z.infer<typeof ticketSummarySchema>;
 
 export const ticketSchema = ticketSummarySchema.extend({
   description: z.string().min(1).max(ticketDescriptionMaxLength),
+  botConfirmationMessageId: uuidSchema.optional(),
+  handoff: z.strictObject({
+    reason: botHandoffReasonSchema,
+    summary: z.string().min(1).max(12_000),
+  }).optional(),
 });
 export type Ticket = z.infer<typeof ticketSchema>;
 
@@ -151,15 +187,18 @@ export const orderListResponseSchema = z.strictObject({
 });
 export type OrderListResponse = z.infer<typeof orderListResponseSchema>;
 
+const messageAuthorRoleSchema = z.enum(['customer', 'agent', 'bot', 'system']);
+
 export const messageSchema = z
   .object({
     id: uuidSchema,
     ticketId: uuidSchema,
     authorId: uuidSchema,
-    authorRole: userRoleSchema,
+    authorRole: messageAuthorRoleSchema,
     clientMessageId: uuidSchema,
     seq: positiveIntSchema,
     text: messageTextSchema,
+    botSolution: z.literal(true).optional(),
     createdAt: utcDateTimeSchema,
   })
   .strict();
@@ -226,6 +265,42 @@ export const assistantTicketContextSchema = z.strictObject({
 });
 export type AssistantTicketContext = z.infer<typeof assistantTicketContextSchema>;
 
+const botDecisionSchema = z.discriminatedUnion('action', [
+  z.strictObject({
+    action: z.enum(['solution', 'clarify']),
+    text: z.string().trim().min(1).max(3800),
+    summary: z.string().trim().min(1).max(1200).optional(),
+  }),
+  z.strictObject({
+    action: z.literal('handoff'),
+    reason: z.enum(['requested', 'insufficient_evidence', 'needs_agent', 'provider_error']),
+    summary: z.string().trim().min(1).max(1200).optional(),
+  }),
+  z.strictObject({
+    action: z.literal('continue'),
+    summary: z.string().trim().min(1).max(1200).optional(),
+  }),
+]);
+export type BotDecision = z.infer<typeof botDecisionSchema>;
+
+export const botClaimResponseSchema = z.strictObject({
+  job: z.strictObject({
+    leaseId: uuidSchema,
+    timeoutMs: positiveIntSchema,
+    context: assistantTicketContextSchema,
+    failedSolutions: z.int().min(0),
+    awaitingConfirmation: z.boolean(),
+  }).nullable(),
+});
+export type BotClaimResponse = z.infer<typeof botClaimResponseSchema>;
+
+export const botCompleteRequestSchema = z.strictObject({
+  ticketId: uuidSchema,
+  leaseId: uuidSchema,
+  decision: botDecisionSchema,
+});
+export type BotCompleteRequest = z.infer<typeof botCompleteRequestSchema>;
+
 export const orderToolResultSchema = z.union([
   z.strictObject({
     orderNumber: positiveIntSchema,
@@ -273,7 +348,8 @@ export const kafkaMessageCreatedSchema = z
       ticketId: true,
       clientMessageId: true,
       seq: true,
-    }),
+      botSolution: true,
+    }).extend({ authorRole: userRoleSchema }),
   })
   .strict();
 export type KafkaMessageCreated = z.infer<typeof kafkaMessageCreatedSchema>;
@@ -289,6 +365,7 @@ export type KafkaDraftReady = z.infer<typeof kafkaDraftReadySchema>;
 export const socketEvents = {
   subscribe: 'ticket.subscribe',
   ticketStatusChanged: 'ticket.status_changed',
+  ticketQueueChanged: 'ticket.queue_changed',
   messageCreated: 'message.created',
   draftUpdated: 'draft.updated',
 } as const;

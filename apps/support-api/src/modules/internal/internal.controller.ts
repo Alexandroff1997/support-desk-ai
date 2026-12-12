@@ -1,6 +1,7 @@
 import { timingSafeEqual, createHash } from 'node:crypto';
 import {
   BadRequestException,
+  Body,
   Controller,
   Get,
   Header,
@@ -17,10 +18,11 @@ import { ConfigService } from '@nestjs/config';
 import { ApiExcludeController } from '@nestjs/swagger';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { ticketParamsSchema } from '@support-desk/contracts';
+import { botCompleteRequestSchema, ticketParamsSchema, type BotCompleteRequest } from '@support-desk/contracts';
 import { z } from 'zod';
 import type { Request, Response } from 'express';
 import type { AppConfig } from '../../config/env.schema';
+import { BotService } from '../bot/bot.service';
 import { InternalService } from './internal.service';
 
 const uuidSchema = z.string().uuid();
@@ -36,7 +38,27 @@ export class InternalController {
   constructor(
     private readonly config: ConfigService<AppConfig, true>,
     private readonly internal: InternalService,
+    private readonly bot: BotService,
   ) {}
+
+  @Post('bot/claim')
+  @HttpCode(HttpStatus.OK)
+  claimBotJob(@Req() request: Request) {
+    this.authorize(request);
+    if (request.headers.origin) throw new BadRequestException();
+    return this.bot.claim();
+  }
+
+  @Post('bot/complete')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async completeBotJob(
+    @Req() request: Request,
+    @Body({ schema: botCompleteRequestSchema }) body: BotCompleteRequest,
+  ): Promise<void> {
+    this.authorize(request);
+    if (request.headers.origin) throw new BadRequestException();
+    await this.bot.complete(body);
+  }
 
   @Get('tickets/:ticketId/context')
   async getTicketContext(

@@ -92,6 +92,10 @@ export function useTicketHistory(
       if (parsed.success && parsed.data.ticketId === ticketId) refreshTicket();
     }
 
+    function receiveQueueChange() {
+      refreshTicket();
+    }
+
     async function join() {
       if (!socket.connected || subscription !== 'idle') return;
       subscription = 'joining';
@@ -150,6 +154,7 @@ export function useTicketHistory(
     // Register the listener before asking the server to join the ticket room.
     socket.on(socketEvents.messageCreated, receive);
     socket.on(socketEvents.ticketStatusChanged, receiveStatusChange);
+    socket.on(socketEvents.ticketQueueChanged, receiveQueueChange);
     socket.on('connect', join);
     socket.on('disconnect', disconnect);
     socket.on('connect_error', connectionError);
@@ -167,6 +172,7 @@ export function useTicketHistory(
       olderPending.current = false;
       socket.off(socketEvents.messageCreated, receive);
       socket.off(socketEvents.ticketStatusChanged, receiveStatusChange);
+      socket.off(socketEvents.ticketQueueChanged, receiveQueueChange);
       socket.off('connect', join);
       socket.off('disconnect', disconnect);
       socket.off('connect_error', connectionError);

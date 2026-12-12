@@ -338,6 +338,7 @@ test('validates socket event names, subscriptions, acknowledgements, and full pa
   assert.deepEqual(contracts.socketEvents, {
     subscribe: 'ticket.subscribe',
     ticketStatusChanged: 'ticket.status_changed',
+    ticketQueueChanged: 'ticket.queue_changed',
     messageCreated: 'message.created',
     draftUpdated: 'draft.updated',
   });
@@ -370,4 +371,21 @@ test('validates socket event names, subscriptions, acknowledgements, and full pa
     true,
   );
   assert.equal(valid(contracts.socketDraftUpdatedSchema, fixtures.draft), true);
+});
+
+test('validates bot actions and keeps autonomous decisions separate from customer confirmation', () => {
+  const { botActionRequestSchema, botCompleteRequestSchema } = contracts;
+  const messageId = fixtures.message.id;
+  const work = { ticketId: fixtures.ticketSummary.id, leaseId: messageId };
+  assert.equal(valid(botActionRequestSchema, { action: 'confirm', messageId }), true);
+  assert.equal(valid(botActionRequestSchema, { action: 'confirm' }), false);
+  assert.equal(valid(botActionRequestSchema, { action: 'handoff' }), true);
+  assert.equal(valid(botActionRequestSchema, { action: 'handoff', messageId }), true);
+  assert.equal(valid(botCompleteRequestSchema, { ...work, decision: { action: 'confirm' } }), false);
+  assert.equal(valid(botCompleteRequestSchema, { ...work, decision: { action: 'solution', text: 'Try again' } }), true);
+  assert.equal(
+    valid(contracts.socketMessageCreatedSchema, { ...fixtures.message, authorRole: 'bot', botSolution: true }),
+    true,
+  );
+  assert.equal(valid(contracts.userSchema, { ...fixtures.user, role: 'bot' }), false);
 });

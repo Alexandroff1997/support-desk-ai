@@ -55,4 +55,22 @@ describe('DraftAttemptBudget', () => {
       attempt.dispose();
     }
   });
+
+  it('supports a short bot lease with a configurable completion reserve', async () => {
+    const attempt = new DraftAttemptBudget(2_000, {
+      maxExternalMs: 2_000,
+      reserveMs: 200,
+    });
+    try {
+      const delayed = attempt.run(() => new Promise(() => undefined));
+      const expired = expect(delayed).rejects.toThrow(
+        'Draft attempt timed out',
+      );
+      await jest.advanceTimersByTimeAsync(1_800);
+      await expired;
+      expect(attempt.durationMs).toBe(1_800);
+    } finally {
+      attempt.dispose();
+    }
+  });
 });

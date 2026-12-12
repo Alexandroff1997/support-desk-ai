@@ -15,15 +15,21 @@ export function MessageBubble({ message, outgoing, groupPosition, delivery, foot
   footer?: ReactNode;
 }) {
   const agent = message.authorRole === 'agent';
+  const bot = message.authorRole === 'bot';
+  const system = message.authorRole === 'system';
   const time = timeFormatter.format(new Date(message.createdAt));
 
   return (
-    <article className="bubble" data-direction={outgoing ? 'outgoing' : 'incoming'} data-group-position={groupPosition}
-      aria-label={`${agent ? 'Оператор' : 'Клиент'}, ${time}`}>
+    <article className={`bubble${bot ? ' bubble--bot' : ''}${system ? ' bubble--system' : ''}`} data-direction={outgoing ? 'outgoing' : 'incoming'} data-group-position={groupPosition}
+      aria-label={`${bot ? 'ИИ-помощник' : system ? 'Система' : agent ? 'Оператор' : 'Клиент'}, ${time}`}>
       <div className="bubble-text">
         {(groupPosition === 'last' || groupPosition === 'single') && (
-          <span className="bubble-avatar" aria-hidden="true"><Icon name={agent ? 'headset' : 'user'} /></span>
+          <span className="bubble-avatar" aria-hidden="true"><Icon name={bot ? 'rabbit' : agent ? 'headset' : 'user'} /></span>
         )}
+        {(bot || agent) && (groupPosition === 'first' || groupPosition === 'single') && (
+          <span className="bubble-author">{bot ? 'ИИ-помощник' : 'Оператор'}</span>
+        )}
+        {system && <span className="bubble-author">Система</span>}
         <p>{message.text}</p>
         <span className="bubble-meta">
           <time dateTime={message.createdAt}>{time}</time>

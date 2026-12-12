@@ -1,4 +1,4 @@
-import type { Message } from '@support-desk/contracts';
+import type { BotActionRequest, Message } from '@support-desk/contracts';
 import { Fragment } from 'react';
 import { MessageBubble } from '../../../entities/message/ui/message-bubble';
 import { Button } from '../../../shared/ui/button';
@@ -8,10 +8,13 @@ import { messageDay, messageGroupPosition } from '../../../entities/message/mode
 
 const dayFormatter = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
-export function ChatTimeline({ messages, currentUserId, onRetry }: {
+export function ChatTimeline({ messages, currentUserId, onRetry, botConfirmationMessageId, onBotAction, botActionPending = false }: {
   messages: readonly (Message | OutgoingMessage)[];
   currentUserId: string;
   onRetry?: (message: OutgoingMessage) => void;
+  botConfirmationMessageId?: string;
+  onBotAction?: (action: BotActionRequest) => void;
+  botActionPending?: boolean;
 }) {
   if (!messages.length) return <EmptyState title="Сообщений пока нет" />;
 
@@ -45,6 +48,23 @@ export function ChatTimeline({ messages, currentUserId, onRetry }: {
                   </div>
                 )}
               />
+              {'botSolution' in message && message.botSolution && (
+                <div className="bot-quick-actions" role="group" aria-label="Решение помогло?">
+                  <Button variant="secondary" disabled={botActionPending || !onBotAction || message.id !== botConfirmationMessageId}
+                    onClick={() => onBotAction?.({ action: 'confirm', messageId: message.id })}>
+                    Да, вопрос решён
+                  </Button>
+                  <Button variant="secondary" disabled={botActionPending || !onBotAction || message.id !== botConfirmationMessageId}
+                    onClick={() => onBotAction?.({ action: 'continue', messageId: message.id })}>
+                    Нет, не помогло
+                  </Button>
+                  <Button variant="secondary" disabled={botActionPending || !onBotAction || message.id !== botConfirmationMessageId}
+                    onClick={() => onBotAction?.({ action: 'handoff', messageId: message.id })}>
+                    Позвать оператора
+                  </Button>
+                  {message.id !== botConfirmationMessageId && <span className="bot-quick-actions__stale">Ответ уже учтён</span>}
+                </div>
+              )}
             </li>
           </Fragment>
         );

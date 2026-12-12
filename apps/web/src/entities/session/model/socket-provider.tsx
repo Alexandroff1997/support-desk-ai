@@ -7,6 +7,7 @@ import { sessionExpiredEvent } from '../../../shared/api/browser-client';
 
 type ServerEvents = {
   [socketEvents.ticketStatusChanged]: (event: unknown) => void;
+  [socketEvents.ticketQueueChanged]: () => void;
   [socketEvents.messageCreated]: (message: unknown) => void;
   [socketEvents.draftUpdated]: (draft: unknown) => void;
 };

@@ -9,7 +9,10 @@ import {
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import {
+  type BotHandoffReason,
+  type BotState,
   type CategoryListResponse,
   categoryListResponseSchema,
   type CreateTicketRequest,
@@ -24,8 +27,13 @@ import {
   ticketSchema,
   type User,
 } from '@support-desk/contracts';
+import type { DataSource, EntityManager } from 'typeorm';
+import type { AppConfig } from '../../config/env.schema';
 import { PgService } from '../../platform/db/pg.service';
 import { RedisService } from '../../platform/redis/redis.service';
+import { classifyBotMessage } from '../bot/bot-policy';
+import { scheduleBotReply, transferToAgent } from '../bot/bot-store';
+import { appendMessage } from '../messages/message-store';
 
 type TicketRow = {
   id: string;
@@ -36,6 +44,11 @@ type TicketRow = {
   subject: string;
   description?: string;
   status: Ticket['status'];
+  last_message_seq: number;
+  bot_state: BotState | null;
+  bot_confirmation_message_id: string | null;
+  bot_handoff_reason: BotHandoffReason | null;
+  bot_handoff_summary: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -52,6 +65,11 @@ const ticketColumns = `
   subject,
   description,
   status,
+  last_message_seq,
+  bot_state,
+  bot_confirmation_message_id,
+  bot_handoff_reason,
+  bot_handoff_summary,
   created_at,
   updated_at
 `;
@@ -63,6 +81,7 @@ const summaryColumns = `
   order_number,
   subject,
   status,
+  bot_state,
   created_at,
   updated_at
 `;
@@ -93,10 +112,16 @@ const categoriesCacheKey = 'support:categories:v1';
 const categoriesCacheTtlSeconds = 60;
 const redisDeadlineMs = 250;
 
-function toTicket(row: TicketRow): Ticket {
+function toTicket(row: TicketRow, role: User['role'] = 'customer'): Ticket {
   return ticketSchema.parse({
     ...toSummary(row),
     description: row.description,
+    ...(row.bot_confirmation_message_id ? {
+      botConfirmationMessageId: row.bot_confirmation_message_id,
+    } : {}),
+    ...(role === 'agent' && row.bot_handoff_reason && row.bot_handoff_summary ? {
+      handoff: { reason: row.bot_handoff_reason, summary: row.bot_handoff_summary },
+    } : {}),
   });
 }
 
@@ -109,6 +134,7 @@ function toSummary(row: TicketRow): TicketSummary {
     orderNumber: row.order_number,
     subject: row.subject,
     status: row.status,
+    ...(row.bot_state ? { botState: row.bot_state } : {}),
     createdAt: new Date(row.created_at).toISOString(),
     updatedAt: new Date(row.updated_at).toISOString(),
   };
@@ -134,6 +160,7 @@ export class TicketsService implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     private readonly pg: PgService,
     private readonly redis: RedisService,
+    private readonly config: ConfigService<AppConfig, true>,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -155,77 +182,82 @@ export class TicketsService implements OnApplicationBootstrap, OnModuleDestroy {
   async create(user: User, request: CreateTicketRequest): Promise<Ticket> {
     if (user.role !== 'customer') throw new ForbiddenException();
     const dataSource = await this.pg.getDataSource();
-    const categoryId = request.categoryId ?? null;
-    const orderNumber = request.orderNumber ?? null;
-
+    const botEnabled = this.config.get('AI_FIRST_LINE_ENABLED', { infer: true });
     const values = [
       user.id,
-      categoryId,
-      orderNumber,
+      request.categoryId ?? null,
+      request.orderNumber ?? null,
       request.subject,
       request.description,
     ];
-    if (request.clientRequestId) {
-      let rows: TicketRow[];
-      try {
-        rows = await dataSource.query<TicketRow[]>(
-          `INSERT INTO support.tickets AS existing
-             (customer_id, category_id, order_number, subject, description, client_request_id)
-           VALUES ($1, $2, $3, $4, $5, $6)
-           ON CONFLICT (customer_id, client_request_id)
+    if (request.clientRequestId) values.push(request.clientRequestId);
+    const insert = async (db: EntityManager | DataSource) => {
+      const [row] = await db.query<TicketRow[]>(
+        `INSERT INTO support.tickets AS existing (
+           customer_id, category_id, order_number, subject, description
+           ${request.clientRequestId ? ', client_request_id' : ''}
+           ${botEnabled ? ', bot_state, bot_due_at' : ''}
+         ) VALUES (
+           $1, $2, $3, $4, $5
+           ${request.clientRequestId ? ', $6' : ''}
+           ${botEnabled ? ", 'answering', clock_timestamp()" : ''}
+         )
+         ${request.clientRequestId ? `ON CONFLICT (customer_id, client_request_id)
              WHERE client_request_id IS NOT NULL
            DO UPDATE SET client_request_id = EXCLUDED.client_request_id
              WHERE existing.category_id IS NOT DISTINCT FROM EXCLUDED.category_id
                AND existing.order_number IS NOT DISTINCT FROM EXCLUDED.order_number
                AND existing.subject IS NOT DISTINCT FROM EXCLUDED.subject
-               AND existing.description IS NOT DISTINCT FROM EXCLUDED.description
-           RETURNING ${ticketColumns}`,
-          [...values, request.clientRequestId],
-        );
-      } catch (error) {
-        if (
-          typeof error === 'object' &&
-          error !== null &&
-          'code' in error &&
-          error.code === '23503'
-        ) {
-          throw notFound();
-        }
-        throw error;
-      }
-      if (!rows.length) {
+               AND existing.description IS NOT DISTINCT FROM EXCLUDED.description` : ''}
+         RETURNING ${ticketColumns}`,
+        values,
+      );
+      if (!row) {
         throw new ConflictException({
           code: 'CONFLICT',
           message: 'Client request ID was already used with different ticket data',
         });
       }
-      return toTicket(rows[0]);
-    }
+      return row;
+    };
 
-    if (categoryId) {
-      const rows = await dataSource.query<{ id: string }[]>(
-        'SELECT id FROM support.categories WHERE id = $1',
-        [categoryId],
-      );
-      if (!rows.length) throw notFound();
+    try {
+      if (!botEnabled) return toTicket(await insert(dataSource));
+      const result = await dataSource.transaction(async (manager) => {
+        const row = await insert(manager);
+        if (row.bot_state !== 'answering' || row.last_message_seq !== 0) {
+          return { row, handedOff: false };
+        }
+        await appendMessage(manager, row.id, 1, {
+          authorId: user.id, authorRole: 'customer', text: request.description,
+        });
+        const handedOff = classifyBotMessage(request.description, false) === 'handoff' ||
+          classifyBotMessage(request.subject, false) === 'handoff';
+        if (handedOff) {
+          await transferToAgent(manager, {
+            id: row.id, description: request.description, bot_model_summary: null,
+          }, 2, 'requested');
+        } else {
+          const debounceMs = this.config.get('AI_BOT_DEBOUNCE_MS', { infer: true });
+          await scheduleBotReply(manager, row.id, debounceMs, false);
+        }
+        const [updated] = await manager.query<TicketRow[]>(
+          `SELECT ${ticketColumns} FROM support.tickets WHERE id = $1`,
+          [row.id],
+        );
+        return { row: updated, handedOff };
+      });
+      if (result.handedOff) {
+        this.statusEvents.emit('changed', result.row.id, true);
+        this.logger.log({ event: 'bot_handoff', ticketId: result.row.id, reason: 'requested' });
+      }
+      return toTicket(result.row);
+    } catch (error) {
+      if (typeof error === 'object' && error !== null && 'code' in error && error.code === '23503') {
+        throw notFound();
+      }
+      throw error;
     }
-
-    if (orderNumber !== null) {
-      const rows = await dataSource.query<{ number: number }[]>(
-        'SELECT number FROM support.orders WHERE number = $1 AND customer_id = $2',
-        [orderNumber, user.id],
-      );
-      if (!rows.length) throw notFound();
-    }
-
-    const rows = await dataSource.query<TicketRow[]>(
-      `INSERT INTO support.tickets
-         (customer_id, category_id, order_number, subject, description)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING ${ticketColumns}`,
-      values,
-    );
-    return toTicket(rows[0]);
   }
 
   async list(
@@ -243,11 +275,13 @@ export class TicketsService implements OnApplicationBootstrap, OnModuleDestroy {
 
     if (scope === 'queue') {
       this.requireAgent(user);
-      predicates.push("status = 'open' AND assignee_id IS NULL");
+      predicates.push("status = 'open' AND assignee_id IS NULL AND (bot_state IS NULL OR bot_state = 'waiting_agent')");
     } else if (user.role === 'customer') {
       predicates.push(`customer_id = ${add(user.id)}`);
     } else if (scope === 'mine') {
       predicates.push(`assignee_id = ${add(user.id)}`);
+    } else {
+      predicates.push("(bot_state IS NULL OR bot_state IN ('waiting_agent', 'closed'))");
     }
 
     if (query.status) predicates.push(`status = ${add(query.status)}`);
@@ -295,10 +329,10 @@ export class TicketsService implements OnApplicationBootstrap, OnModuleDestroy {
     if (!row || (user.role === 'customer' && row.customer_id !== user.id)) {
       throw notFound();
     }
-    return toTicket(row);
+    return toTicket(row, user.role);
   }
 
-  onStatusChanged(listener: (ticketId: string) => void): () => void {
+  onStatusChanged(listener: (ticketId: string, queueChanged?: boolean) => void): () => void {
     this.statusEvents.on('changed', listener);
     return () => { this.statusEvents.off('changed', listener); };
   }
@@ -311,15 +345,17 @@ export class TicketsService implements OnApplicationBootstrap, OnModuleDestroy {
          UPDATE support.tickets
             SET assignee_id = $2,
                 status = 'in_progress',
+                bot_state = NULL,
                 updated_at = clock_timestamp()
           WHERE id = $1 AND assignee_id IS NULL AND status = 'open'
+            AND (bot_state IS NULL OR bot_state = 'waiting_agent')
           RETURNING ${ticketColumns}
        )
        SELECT * FROM claimed`,
       [ticketId, user.id],
     );
     const row = rows[0];
-    if (row) return this.publishStatusChange(row);
+    if (row) return this.publishStatusChange(row, user.role, true);
     const ticket = await this.get(user, ticketId);
     if (ticket.assigneeId !== user.id || ticket.status !== 'in_progress') {
       throw new ConflictException();
@@ -351,7 +387,7 @@ export class TicketsService implements OnApplicationBootstrap, OnModuleDestroy {
        SELECT * FROM updated`,
       [ticketId, user.id, from, to],
     );
-    if (row) return this.publishStatusChange(row);
+    if (row) return this.publishStatusChange(row, user.role);
 
     const ticket = await this.get(user, ticketId);
     if (role === 'agent' && ticket.assigneeId !== user.id) {
@@ -375,7 +411,7 @@ export class TicketsService implements OnApplicationBootstrap, OnModuleDestroy {
       [ticketId, user.id],
     );
     const row = rows[0];
-    if (row) return this.publishStatusChange(row);
+    if (row) return this.publishStatusChange(row, user.role);
     const ticket = await this.get(user, ticketId);
     if (ticket.assigneeId !== user.id) throw new ForbiddenException();
     if (ticket.status !== 'closed') throw new ConflictException();
@@ -451,9 +487,9 @@ export class TicketsService implements OnApplicationBootstrap, OnModuleDestroy {
     for (const ticket of expired) this.statusEvents.emit('changed', ticket.id);
   }
 
-  private publishStatusChange(row: TicketRow): Ticket {
-    const ticket = toTicket(row);
-    this.statusEvents.emit('changed', ticket.id);
+  private publishStatusChange(row: TicketRow, role: User['role'], queueChanged = false): Ticket {
+    const ticket = toTicket(row, role);
+    this.statusEvents.emit('changed', ticket.id, queueChanged);
     return ticket;
   }
 

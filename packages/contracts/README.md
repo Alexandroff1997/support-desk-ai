@@ -21,6 +21,7 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 | `GET /api/tickets`, `GET /api/tickets/mine`, `GET /api/tickets/queue` | Query `status?`, `cursor?`, `limit?` | `200` `{ items: TicketSummary[], nextCursor: UUID \| null }` |
 | `GET /api/tickets/:ticketId` | — | `200` `Ticket` |
 | `POST /api/tickets/:ticketId/claim` | — | `200` `Ticket` в статусе `in_progress` |
+| `POST /api/tickets/:ticketId/bot-action` | JSON `{ action: 'confirm' \| 'continue', messageId }` или `{ action: 'handoff', messageId? }` | `200` `Ticket` |
 | `POST /api/tickets/:ticketId/resolution` | JSON `{ action: 'answer' \| 'confirm' \| 'continue' }` | `200` `Ticket` с обновлённым статусом |
 | `POST /api/tickets/:ticketId/close` | — | `200` `Ticket` в статусе `closed` |
 | `POST /api/tickets/:ticketId/messages` | JSON `{ clientMessageId, text }` | `201` `Message` |
@@ -36,7 +37,15 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 
 Для списка тикетов `cursor` и `status` необязательны. Тикеты возвращаются от новых к старым по паре `createdAt, id`. `cursor` — UUID последнего тикета предыдущей страницы. При исчерпании списка `nextCursor` равен `null`.
 
-`/mine` показывает заявки клиента или назначения оператора. `/queue` показывает оператору открытые заявки без назначения. Оператор занимает заявку через `claim` и закрывает только назначенную ему заявку. Неудачная гонка за назначение возвращает `409`.
+`/mine` показывает заявки клиента или назначения оператора. В `/queue` попадают открытые заявки, готовые к назначению оператору. Оператор занимает заявку через `claim` и закрывает только назначенную ему заявку. Неудачная гонка за назначение возвращает `409`.
+
+У заявки бота поле `botState` указывает состояние первой линии. Полный `Ticket`
+содержит `botConfirmationMessageId`, пока действует запрос подтверждения.
+Быстрые действия клиента отправляют ID этого сообщения. Общая кнопка вызова
+оператора отправляет `handoff` без ID. Устаревший запрос получает `409`, а
+повтор применённого действия возвращает текущее состояние. Причина и резюме
+передачи в `handoff` доступны сессии оператора. У сообщений появились роли
+`bot` и `system`. Признак `botSolution: true` отмечает предложения решения.
 
 История возвращается по возрастанию `seq`, начиная с `1`. Без курсора выдаётся последняя страница. `beforeSeq` возвращает ближайшие сообщения со строго меньшим номером, `afterSeq` — со строго большим. `afterSeq=0` читает историю с начала. Параметры взаимоисключающие. `previousSeq` и `nextSeq` равны номеру соответствующего края страницы, если в этом направлении есть ещё данные, иначе `null`.
 
@@ -73,15 +82,20 @@ const input: LoginRequest = loginRequestSchema.parse(request.body);
 | `support.message.created.v1` | `kafkaMessageCreatedSchema` | `id`, `authorId`, `authorRole`, `text`, `createdAt` |
 | `ai.draft.ready.v1` | `kafkaDraftReadySchema` | `id`, `sourceMessageId`, `text`, `createdAt`, `citations?` |
 
-API записывает `support.message.created.v1` в outbox в транзакции с сообщением. Relay отправляет событие в Kafka с ключом `ticketId` и устанавливает `published_at` после подтверждения брокера. Доставка допускает повтор. Worker сохраняет запись inbox и задачу для генерации черновика в одной транзакции, а offset подтверждает после коммита. Для повреждённых событий inbox сохраняет причину отклонения перед подтверждением offset.
+API записывает `support.message.created.v1` для диалога с оператором в outbox в транзакции с сообщением. При передаче от бота туда попадает последнее сообщение клиента. Relay отправляет событие в Kafka с ключом `ticketId` и устанавливает `published_at` после подтверждения брокера. Доставка допускает повтор. Worker сохраняет запись inbox и задачу для генерации черновика в одной транзакции, а offset подтверждает после коммита. Для повреждённых событий inbox сохраняет причину отклонения перед подтверждением offset.
 
 Worker создаёт задачу на сообщение клиента, захватывает её на 30 секунд и делает до трёх попыток. Завершение под действующей арендой сохраняет результат, `Draft` и событие в AI outbox в одной транзакции. `citations` содержит до трёх объектов `{ sourceId, title }` из результатов поиска. Пустой массив означает отсутствие цитируемых правил. Поле может отсутствовать у событий, созданных до BE09.
 
-API применяет `ai.draft.ready.v1`, если исходное сообщение остаётся последним в открытой заявке. Повторный event ID и устаревшие результаты не меняют проекцию. После нового сообщения или закрытия заявки REST возвращает `{ draft: null }`, пока актуального черновика нет.
+API применяет `ai.draft.ready.v1`, если исходное сообщение остаётся последним сообщением клиента или оператора в открытой заявке. Повторный event ID и устаревшие результаты не меняют проекцию. REST возвращает `{ draft: null }`, пока актуального черновика нет.
 
 ## Внутренний API worker
 
-Обе ручки принимают `Authorization: Bearer <ASSISTANT_API_TOKEN>`. `GET /internal/assistant/tickets/:ticketId/context?sourceMessageId=…` определяет `triggerSeq` сервером по сообщению заявки и возвращает до 30 сообщений с `seq <= triggerSeq`. `POST /internal/assistant/mcp` принимает Streamable HTTP с заголовками `X-Ticket-Id` и `X-Source-Message-Id`. Аргумент `getOrderStatus` содержит только `orderNumber`. API возвращает `{ orderNumber, status }` либо `{ code: 'ORDER_NOT_FOUND' }` для отсутствующего или чужого заказа.
+Маршруты принимают `Authorization: Bearer <ASSISTANT_API_TOKEN>`. `GET /internal/assistant/tickets/:ticketId/context?sourceMessageId=…` определяет `triggerSeq` сервером по сообщению заявки и возвращает до 30 сообщений с `seq <= triggerSeq`. `POST /internal/assistant/mcp` принимает Streamable HTTP с заголовками `X-Ticket-Id` и `X-Source-Message-Id`. Аргумент `getOrderStatus` содержит только `orderNumber`. API возвращает `{ orderNumber, status }` либо `{ code: 'ORDER_NOT_FOUND' }` для отсутствующего или чужого заказа.
+
+`POST /internal/assistant/bot/claim` возвращает `{ job }` с контекстом и арендой
+или `{ job: null }`. Воркер отправляет `{ ticketId, leaseId, decision }` в
+`POST /internal/assistant/bot/complete`. API применяет результат только с
+действующей арендой и возвращает `204` при корректном запросе.
 
 ## Socket.IO
 
@@ -90,6 +104,9 @@ API применяет `ai.draft.ready.v1`, если исходное сообщ
 События `message.created` и `draft.updated` содержат полный `Message` и `Draft` соответственно. Они отправляются после коммита PostgreSQL. `draft.updated` получают операторы, подписанные на заявку. После переподключения клиент подписывается заново и загружает пропущенные сообщения по REST с последним обработанным `afterSeq`. Совпавшие сообщения из REST и Socket.IO можно сопоставить по `seq`. Оператор может заново загрузить текущий черновик через `GET /api/tickets/:ticketId/draft`.
 
 Событие `ticket.status_changed` передаёт `{ ticketId }` подписчикам заявки после сохранения нового статуса. Получив событие или восстановив подписку, клиент перечитывает заявку через REST. Периодическое обновление служит резервом на случай недоступного соединения.
+
+Событие `ticket.queue_changed` без payload получают операторы после передачи
+ботом или назначения заявки. Оно инициирует обновление очереди.
 
 Presence относится к назначенному оператору. Каждое его соединение обновляет запись в Redis раз в 15 секунд с TTL 45 секунд. `online: null` означает отсутствие назначенного оператора или недоступный Redis. История хранится в PostgreSQL и доступна независимо от Redis.
 

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import {
   ConflictException,
   ForbiddenException,
@@ -6,43 +5,26 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import {
-  kafkaMessageCreatedSchema,
-  kafkaTopics,
   type CreateMessageRequest,
   type Message,
   type MessageHistoryQuery,
   type MessageHistoryResponse,
-  type TicketStatus,
   type User,
 } from '@support-desk/contracts';
 import type { EntityManager } from 'typeorm';
 import { PgService } from '../../platform/db/pg.service';
+import { isBotActive } from '../bot/bot-policy';
+import { BotService } from '../bot/bot.service';
+import { botTicketColumns, type BotTicketRow } from '../bot/bot-store';
 import { RealtimeGateway } from '../realtime/realtime.gateway';
-
-interface TicketRow {
-  assignee_id: string | null;
-  status: TicketStatus;
-  last_message_seq: number;
-}
-
-interface MessageRow extends Omit<Message, 'createdAt'> {
-  createdAt: Date;
-}
-
-const messageColumns = `
-  id, ticket_id AS "ticketId", author_id AS "authorId", author_role AS "authorRole",
-  client_message_id AS "clientMessageId", seq, text, created_at AS "createdAt"
-`;
-
-function toMessage(row: MessageRow): Message {
-  return { ...row, createdAt: row.createdAt.toISOString() };
-}
+import { appendMessage, enqueueCopilotMessage, messageColumns, toMessage, type MessageRow } from './message-store';
 
 @Injectable()
 export class MessagesService {
   constructor(
     private readonly pg: PgService,
     private readonly realtime: RealtimeGateway,
+    private readonly bot: BotService,
   ) {}
 
   async create(
@@ -77,32 +59,21 @@ export class MessagesService {
         });
       }
 
-      const seq = ticket.last_message_seq + 1;
-      await manager.query(
-        'UPDATE support.tickets SET last_message_seq = $2, updated_at = clock_timestamp() WHERE id = $1',
-        [ticketId, seq],
-      );
-      const [row] = await manager.query<MessageRow[]>(
-        `INSERT INTO support.messages (ticket_id, author_id, author_role, client_message_id, seq, text)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${messageColumns}`,
-        [ticketId, user.id, user.role, input.clientMessageId, seq, input.text],
-      );
-      const message = toMessage(row);
-      const { id, authorId, authorRole, text, createdAt } = message;
-      const event = kafkaMessageCreatedSchema.parse({
-        eventId: randomUUID(),
-        ticketId: message.ticketId,
-        version: 1,
-        occurredAt: createdAt,
-        payload: { id, authorId, authorRole, text, createdAt },
+      const message = await appendMessage(manager, ticketId, ticket.last_message_seq + 1, {
+        authorId: user.id,
+        authorRole: user.role,
+        clientMessageId: input.clientMessageId,
+        text: input.text,
       });
-      await manager.query(
-        'INSERT INTO support.outbox (event_id, topic, event_key, payload) VALUES ($1, $2, $3, $4)',
-        [event.eventId, kafkaTopics.messageCreated, event.ticketId, event],
-      );
+      if (user.role === 'customer' && isBotActive(ticket.bot_state)) {
+        const transition = await this.bot.handleCustomerMessage(manager, ticket, message);
+        return { message, created: true, transition };
+      }
+      await enqueueCopilotMessage(manager, message);
       return { message, created: true };
     });
     if (result.created) this.realtime.publishMessage(result.message);
+    if (result.transition) this.bot.publish(ticketId, result.transition);
     return result.message;
   }
 
@@ -138,9 +109,9 @@ export class MessagesService {
     ticketId: string,
     user: User,
     lock = false,
-  ): Promise<TicketRow> {
-    const [ticket] = await manager.query<TicketRow[]>(
-      `SELECT assignee_id, status, last_message_seq FROM support.tickets
+  ): Promise<BotTicketRow> {
+    const [ticket] = await manager.query<BotTicketRow[]>(
+      `SELECT ${botTicketColumns} FROM support.tickets
        WHERE id = $1 AND ($2 = 'agent' OR customer_id = $3) ${lock ? 'FOR UPDATE' : ''}`,
       [ticketId, user.role, user.id],
     );

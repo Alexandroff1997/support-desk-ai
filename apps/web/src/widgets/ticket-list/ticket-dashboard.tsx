@@ -3,7 +3,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { socketEvents } from '@support-desk/contracts';
+import { useSessionSocket } from '../../entities/session/model/socket-provider';
 import { claimTicket, getTicket, type TicketScope } from '../../entities/ticket/api/tickets';
 import { ticketKeys } from '../../entities/ticket/model/ticket-keys';
 import { useTicketList } from '../../entities/ticket/model/use-ticket-list';
@@ -16,8 +18,26 @@ import { TicketList } from './ticket-list';
 export function TicketDashboard({ scope, operatorId }: { scope: TicketScope; operatorId?: string }) {
   const query = useTicketList(scope);
   const queryClient = useQueryClient();
+  const socket = useSessionSocket();
   const router = useRouter();
   const [claimMessage, setClaimMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (scope !== 'queue' || !operatorId) return;
+    const refreshQueue = () => {
+      void queryClient.invalidateQueries({ queryKey: ticketKeys.list('queue') });
+    };
+    const goOnline = () => { socket.connect(); };
+    socket.on(socketEvents.ticketQueueChanged, refreshQueue);
+    socket.on('connect', refreshQueue);
+    window.addEventListener('online', goOnline);
+    if (navigator.onLine) socket.connect();
+    return () => {
+      socket.off(socketEvents.ticketQueueChanged, refreshQueue);
+      socket.off('connect', refreshQueue);
+      window.removeEventListener('online', goOnline);
+      socket.disconnect();
+    };
+  }, [operatorId, queryClient, scope, socket]);
   const claim = useMutation({
     mutationFn: claimTicket,
     onSuccess(ticket) {
