@@ -21,6 +21,7 @@
 
   input, textarea, select {
     font-size: 16px;
+    min-height: var(--support-control-height);
   }
 
   :focus-visible {
@@ -65,8 +66,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  min-width: 44px;
+  min-height: var(--support-control-height);
+  min-width: var(--support-control-height);
   padding: 0.5rem 1rem;
   border: 1px solid transparent;
   border-radius: 999px;
@@ -111,6 +112,12 @@
   }
 
   .app-brand svg { flex: none; width: 34px; height: 34px; color: var(--support-action); }
+
+  @media (max-width: 24rem) {
+    .app-header .app-brand { font-size: 15px; gap: 5px; }
+    .app-header .app-brand svg { width: 26px; height: 26px; }
+    .app-header .appearance-controls { gap: 4px; }
+  }
 
   .workspace-pattern {
     isolation: isolate;
@@ -161,6 +168,7 @@
 
   .appearance-button:hover { background: var(--support-selection); color: var(--support-foreground); }
   .appearance-button[aria-pressed=true] { color: var(--support-action); }
+  .system-theme-toggle[aria-pressed=true] { background: var(--support-selection); border-color: var(--support-action); }
   .appearance-button svg { grid-area: 1 / 1; width: 20px; height: 20px; }
   .theme-toggle svg { transition: opacity 180ms ease, transform 240ms ease; }
   .theme-toggle__sun { opacity: 1; transform: rotate(0) scale(1); }

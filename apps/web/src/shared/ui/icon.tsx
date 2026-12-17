@@ -19,7 +19,8 @@ export type IconName =
   | 'moon'
   | 'check'
   | 'clock'
-  | 'orbit';
+  | 'orbit'
+  | 'monitor';
 
 type IconProps = SVGProps<SVGSVGElement> & { name: IconName };
 
@@ -78,6 +79,8 @@ export function Icon({ name, ...props }: IconProps) {
       return <svg {...common}><path d="m4 12 5 5L20 6" /></svg>;
     case 'clock':
       return <svg {...common}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>;
+    case 'monitor':
+      return <svg {...common}><rect x="3" y="4" width="18" height="13" rx="1.5" /><path d="M8 21h8m-4-4v4" /></svg>;
     case 'orbit':
       return (
         <svg {...common} viewBox="0 0 40 40" strokeWidth="1.8">

@@ -85,3 +85,22 @@ it('keeps the retry control at the bottom visible when the last bubble grows in 
   rerender(history(true));
   expect(region.scrollTop).toBe(region.scrollHeight);
 });
+
+it('keeps following the end when a scroll event arrives before the resize observer', async () => {
+  let resize = () => {};
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) { resize = callback; }
+    observe() {}
+    disconnect() {}
+  });
+  vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(800);
+  const height = vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
+  render(<ChatScrollRegion>History</ChatScrollRegion>);
+  const region = screen.getByRole('region');
+  region.scrollTop = 200;
+  height.mockReturnValue(350);
+  fireEvent.scroll(region);
+  resize();
+  await new Promise(requestAnimationFrame);
+  expect(region.scrollTop).toBe(region.scrollHeight);
+});

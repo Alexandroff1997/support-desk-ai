@@ -43,7 +43,8 @@
   inset: 0 var(--chat-gutter) auto;
   display: flex;
   flex-direction: column;
-  max-block-size: 58%;
+  /* Keep a readable strip of history between the two independent overlays. */
+  max-block-size: min(58%, calc(100% - var(--composer-overlay-height, 0px) - min(7rem, 26%)));
   padding-top: max(12px, env(safe-area-inset-top));
   pointer-events: none;
 }
@@ -93,7 +94,7 @@
   align-items: center;
   gap: 5px;
   width: fit-content;
-  min-height: 32px;
+  min-height: var(--support-control-height);
   padding-inline: 5px 8px;
   border-radius: 8px;
   color: var(--support-action);
@@ -189,18 +190,18 @@
 .bot-controls__identity strong, .bot-controls__state { display: block; }
 .bot-controls__identity strong { font-size: 13px; }
 .bot-controls__state { margin-top: 2px; color: var(--support-muted); font-size: 12px; }
-.bot-controls > .app-action { min-height: 36px; padding-inline: 10px; font-size: 13px; }
+.bot-controls > .app-action { padding-inline: 10px; font-size: 13px; }
 .bot-controls > .app-action svg { width: 16px; height: 16px; }
 .bot-controls__waiting { flex-basis: 100%; margin: 0; color: var(--support-muted); font-size: 13px; line-height: 1.45; }
 .bot-controls > .ticket-action-error { flex-basis: 100%; margin: 0; }
 .bot-quick-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; max-width: min(88%, 42rem); margin: 5px 0 0; }
-.bot-quick-actions > .app-action { min-height: 34px; padding: 5px 9px; font-size: 12px; }
+.bot-quick-actions > .app-action { padding: 5px 9px; font-size: 12px; }
 .bot-quick-actions__stale { color: var(--support-muted); font-size: 12px; }
 .handoff-summary { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--support-border); border-inline-start: 3px solid var(--support-action); border-radius: 10px; background: var(--support-panel); }
 .handoff-summary > div { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; font-size: 13px; }
 .handoff-summary svg { width: 17px; height: 17px; color: var(--support-action); }
 .handoff-summary > div span { color: var(--support-muted); }
-.handoff-summary p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+.handoff-summary p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble-author { display: block; margin: 0 0 3px; color: var(--support-action); font-size: 12px; font-weight: 700; }
 .bubble--system { width: 100%; max-width: 100%; align-items: center; margin-block: 4px; }
 .bubble--system .bubble-text { max-width: min(90%, 42rem); border: 1px solid var(--support-border); background: var(--support-panel); text-align: center; font-size: 13px; }
@@ -335,9 +336,11 @@
   .chat-title a svg { width: 23px; height: 23px; }
   .chat-title h1 { font-size: clamp(17px, 4.1vw, 21px); }
   .chat-heading .ticket-status { padding-inline: 6px; font-size: 12px; }
-  .ticket-description summary { min-height: 44px; }
   .bubble { max-width: 92%; }
   .bot-controls { width: calc(100% - var(--chat-gutter) * 2); }
-  .bot-controls > .app-action { width: 100%; justify-content: center; }
   .bot-quick-actions { max-width: 92%; }
 }
+@media (max-width: 32rem) {
+  .bot-controls > .app-action { width: 100%; }
+}
+.bot-controls, .resolution-prompt { min-height: 0; overflow-y: auto; }

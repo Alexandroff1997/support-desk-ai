@@ -10,16 +10,11 @@ import { isUncertainMutation } from '../../../shared/api/api-error';
 import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
 import { ticketKeys } from '../../../entities/ticket/model/ticket-keys';
+import { categoryLabel } from '../../../entities/ticket/model/category-label';
 import { createTicket, listCategories, listOrders } from '../../../entities/ticket/api/tickets';
 
-const categoryLabels = new Map([
-  ['Orders', 'Заказы'],
-  ['Account', 'Аккаунт'],
-  ['Other', 'Другое'],
-]);
-
 const orderDateFormatter = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short' });
-const selectClassName = 'min-h-11 w-full rounded-(--support-control-radius) border border-control-border bg-canvas px-4 py-2 text-foreground disabled:cursor-not-allowed disabled:bg-panel';
+const selectClassName = 'h-(--support-control-height) w-full rounded-(--support-control-radius) border border-control-border bg-canvas px-4 py-2 text-foreground disabled:cursor-not-allowed disabled:bg-panel';
 
 function validationMessage(path: PropertyKey | undefined, code: string) {
   if (path === 'subject') {
@@ -76,8 +71,8 @@ export function CreateTicketForm({ userId }: { userId: string }) {
         await queryClient.invalidateQueries({ queryKey: ticketKeys.list('mine') });
         router.push(`/tickets/${ticket.id}`);
       } catch (error) {
-      if (isUncertainMutation(error)) {
-          setSubmitError('Сервис временно недоступен. Попробуйте создать заявку ещё раз.');
+        if (isUncertainMutation(error)) {
+          setSubmitError('Не удалось проверить, создана ли заявка. Повторите отправку с теми же данными.');
         } else {
           creationIntent.current = null;
           setSubmitError('Не удалось создать заявку. Попробуйте ещё раз.');
@@ -135,7 +130,7 @@ export function CreateTicketForm({ userId }: { userId: string }) {
         >
           <option value="">Без категории</option>
           {categoriesQuery.data?.items.map((category) => (
-            <option key={category.id} value={category.id}>{categoryLabels.get(category.name) ?? category.name}</option>
+            <option key={category.id} value={category.id}>{categoryLabel(category.name)}</option>
           ))}
         </select>
         {categoriesQuery.isPending && <p className="text-sm text-muted" role="status">Загружаем категории…</p>}

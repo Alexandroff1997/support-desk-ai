@@ -3,6 +3,7 @@
   --support-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --support-radius: 16px;
   --support-control-radius: 12px;
+  --support-control-height: 44px;
   --support-canvas: light-dark(#fafcfe, #141414);
   --support-surface: light-dark(#fcfdff, #1e2022);
   --support-panel: light-dark(#f0f3fb, #191d20);

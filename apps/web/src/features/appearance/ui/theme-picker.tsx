@@ -35,8 +35,7 @@ export function ThemePicker({ initialTheme }: ThemePickerProps) {
   const systemDark = useSyncExternalStore(subscribeSystemTheme, getSystemTheme, getServerSystemTheme);
   const dark = theme === 'dark' || (theme === 'system' && systemDark);
 
-  function handleThemeChange() {
-    const nextTheme = dark ? 'light' : 'dark';
+  function saveTheme(nextTheme: Theme) {
     document.documentElement.dataset.theme = nextTheme;
 
     window.dispatchEvent(new Event('support-theme-change'));
@@ -45,17 +44,37 @@ export function ThemePicker({ initialTheme }: ThemePickerProps) {
     document.cookie = `${themeCookieName}=${nextTheme}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
   }
 
+  function handleThemeChange() {
+    saveTheme(dark ? 'light' : 'dark');
+  }
+
+  function handleSystemThemeChange() {
+    saveTheme(theme === 'system' ? (dark ? 'dark' : 'light') : 'system');
+  }
+
   return (
-    <button
-      type="button"
-      className="appearance-button theme-toggle"
-      aria-label="Тёмная тема"
-      aria-pressed={dark}
-      title={dark ? 'Включить светлую тему' : 'Включить тёмную тему'}
-      onClick={handleThemeChange}
-    >
-      <Icon name="sun" className="theme-toggle__sun" />
-      <Icon name="moon" className="theme-toggle__moon" />
-    </button>
+    <>
+      <button
+        type="button"
+        className="appearance-button theme-toggle"
+        aria-label="Тёмная тема"
+        aria-pressed={dark}
+        title={dark ? 'Включить светлую тему' : 'Включить тёмную тему'}
+        onClick={handleThemeChange}
+      >
+        <Icon name="sun" className="theme-toggle__sun" />
+        <Icon name="moon" className="theme-toggle__moon" />
+      </button>
+      <button
+        type="button"
+        className="appearance-button system-theme-toggle"
+        aria-label="Системная тема"
+        aria-pressed={theme === 'system'}
+        title={theme === 'system' ? 'Закрепить текущую тему' : 'Следовать системной теме'}
+        onClick={handleSystemThemeChange}
+      >
+        <Icon name="monitor" />
+      </button>
+    </>
   );
 }

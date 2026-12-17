@@ -31,7 +31,7 @@ async function closeConversation(page: Page) {
 
 for (const [theme, width] of [['light', 1280], ['dark', 390]] as const) {
   for (const keepDraft of [false, true]) {
-    test(`${theme} composer has no focus frame and becomes disabled on closure (draft: ${keepDraft})`, async ({ page }, testInfo) => {
+    test(`${theme} composer shows focus on its capsule and becomes disabled on closure (draft: ${keepDraft})`, async ({ page }, testInfo) => {
       await page.setViewportSize({ width, height: 844 });
       let closed = false;
       let sends = 0;
@@ -52,6 +52,7 @@ for (const [theme, width] of [['light', 1280], ['dark', 390]] as const) {
       await field.focus();
       await expect(field).toBeFocused();
       await expect(field).toHaveCSS('outline-style', 'none');
+      await expect(page.locator('.composer-capsule')).toHaveCSS('outline-style', 'solid');
       await field.fill('Ответ до закрытия');
       await send.click();
       await expect(page.getByRole('article').last()).toContainText('Ответ до закрытия');

@@ -129,7 +129,9 @@ it.each([
   const option = await within(orderField()).findByRole('option', { name: /№1042/ });
   await user.selectOptions(orderField(), option);
   await user.click(screen.getByRole('button', { name: 'Создать заявку' }));
-  await screen.findByRole('alert');
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Не удалось проверить, создана ли заявка. Повторите отправку с теми же данными.',
+  );
   await user.click(screen.getByRole('button', { name: 'Создать заявку' }));
 
   await waitFor(() => expect(pushMock).toHaveBeenCalledWith('/tickets/ticket-1'));

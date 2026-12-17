@@ -12,7 +12,7 @@ it('shows a draft source with its excerpt and the manual review flag', async () 
     citations: [{ sourceId: 'delivery', title: 'Данные заказа', excerpt: 'Доставка запланирована на 10 декабря.' }],
   }} />);
 
-  expect(screen.getByText('Категория заявки: Orders')).toBeVisible();
+  expect(screen.getByText('Категория заявки: Заказы')).toBeVisible();
   expect(screen.getByText('Нужна проверка оператора')).toBeVisible();
   await user.click(screen.getByText('Источники'));
   expect(screen.getByText('Данные заказа')).toBeVisible();
@@ -154,4 +154,41 @@ it('preserves the reply on closure and restores normal editing when sending beco
   await user.type(field, ' дополнен{Enter}');
   expect(send).toHaveBeenCalledExactlyOnceWith('Мой ответ дополнен');
   expect(field).toHaveValue('');
+});
+
+it('keeps an unfamiliar category name as provided by the API', () => {
+  render(<MessageComposer onSend={vi.fn()} draft={{ text: 'Ответ', category: 'constructor' }} />);
+  expect(screen.getByText('Категория заявки: constructor')).toBeVisible();
+});
+
+it('inserts a suggestion over the selection and returns the caret without sending', async () => {
+  const user = userEvent.setup();
+  const send = vi.fn();
+  render(<MessageComposer onSend={send} draft={{ text: '10 декабря' }} />);
+  const field = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Сообщение' });
+  await user.type(field, 'Ждём завтра. Спасибо!');
+  field.setSelectionRange(5, 11);
+  await user.click(screen.getByRole('button', { name: 'Вставить в ответ' }));
+  await user.click(screen.getByRole('button', { name: 'Вставить у курсора' }));
+  expect(field).toHaveValue('Ждём 10 декабря. Спасибо!');
+  await waitFor(() => expect(field).toHaveFocus());
+  expect(field.selectionStart).toBe(15);
+  expect(field.selectionEnd).toBe(15);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each([
+  [4000, 'Спасибо!', ''],
+  [3999, '👍', ''],
+  [3998, 'Спасибо!', 'Сп'],
+] as const)('respects the message limit when inserting into a %i character reply', async (length, text, suffix) => {
+  const user = userEvent.setup();
+  render(<MessageComposer onSend={vi.fn()} draft={{ text }} />);
+  const field = screen.getByRole('textbox', { name: 'Сообщение' });
+  const reply = 'Я'.repeat(length);
+  fireEvent.change(field, { target: { value: reply } });
+  await user.click(screen.getByRole('button', { name: 'Вставить в ответ' }));
+  await user.click(screen.getByRole('button', { name: 'Вставить у курсора' }));
+  expect(field).toHaveValue(reply + suffix);
+  expect(screen.getByRole('status')).toHaveTextContent(/4000/);
 });

@@ -34,7 +34,7 @@ export function TicketList({ tickets, ticketHref, activeTicketId, showTable = fa
           <li key={ticket.id} className="app-panel min-w-0 overflow-hidden">
             <Link
               href={ticketHref(ticket)}
-              className="flex min-h-11 items-center gap-3 p-4 focus-visible:-outline-offset-2 hover:bg-panel sm:px-5"
+              className="flex min-h-(--support-control-height) items-center gap-3 p-4 focus-visible:-outline-offset-2 hover:bg-panel sm:px-5"
             >
               <Icon name="chat" className="size-6 shrink-0 text-muted" />
               <span className="grid min-w-0 flex-1 justify-items-start gap-2">
@@ -60,7 +60,7 @@ export function TicketList({ tickets, ticketHref, activeTicketId, showTable = fa
               {tickets.map((ticket) => (
                 <tr key={ticket.id}>
                   <td className="px-5">
-                    <Link href={ticketHref(ticket)} className="inline-flex min-h-11 items-center gap-2 rounded-sm font-semibold text-action wrap-anywhere hover:text-action-hover">
+                    <Link href={ticketHref(ticket)} className="inline-flex min-h-(--support-control-height) items-center gap-2 rounded-sm font-semibold text-action wrap-anywhere hover:text-action-hover">
                       <Icon name="chat" className="size-5 shrink-0" />
                       {ticket.subject}
                     </Link>

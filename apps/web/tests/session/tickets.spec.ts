@@ -106,6 +106,16 @@ test('customer tickets stay private and only one operator can claim and close a 
     await expect(row2).toBeVisible();
     await setTheme(agent1.page, 'dark');
     await agent1.page.screenshot({ path: testInfo.outputPath('queue-desktop-dark.png') });
+    // Let both browsers start claiming before a queue event can remove the other row.
+    const bothClaims = Promise.withResolvers<void>();
+    let claimsStarted = 0;
+    await Promise.all([agent1.page, agent2.page].map((page) =>
+      page.route(`**/api/tickets/${ticketId}/claim`, async (route) => {
+        if (++claimsStarted === 2) bothClaims.resolve();
+        await bothClaims.promise;
+        await route.continue();
+      }, { times: 1 }),
+    ));
     await Promise.all([
       row1.getByRole('button', { name: 'Взять в работу' }).click(),
       row2.getByRole('button', { name: 'Взять в работу' }).click(),

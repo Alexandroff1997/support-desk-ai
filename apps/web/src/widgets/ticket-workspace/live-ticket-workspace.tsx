@@ -208,7 +208,7 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
     </div>
   );
   const botControls = activeBot && (
-    <div className="bot-controls" aria-label="Виртуальный помощник">
+    <div className="bot-controls" role="group" aria-label="Виртуальный помощник">
       <div className="bot-controls__identity">
         <span className="bot-controls__avatar" aria-hidden="true"><Icon name="rabbit" /></span>
         <span>

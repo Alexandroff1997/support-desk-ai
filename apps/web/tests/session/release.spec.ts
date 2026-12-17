@@ -110,7 +110,7 @@ test('FE07/08: customer and operator complete an AI-assisted return reply', asyn
     await expect(mobileDraftDialog).toBeVisible();
     await expect(mobileDraftDialog.getByText(sourceTitle, { exact: true })).toBeVisible();
     await expect(mobileDraftDialog.locator('details').getByText(/Неиспользованный товар можно вернуть/)).toBeVisible();
-    await expect(mobileDraftDialog.getByText('Категория заявки: Orders')).toBeVisible();
+    await expect(mobileDraftDialog.getByText('Категория заявки: Заказы')).toBeVisible();
     const boxes = await mobileDraftDialog.locator('header, .ai-draft__text, details, .ai-draft__actions')
       .evaluateAll((elements) => elements.map((element) => {
         const { top, bottom } = element.getBoundingClientRect();

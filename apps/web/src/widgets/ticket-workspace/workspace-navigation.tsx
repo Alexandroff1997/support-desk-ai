@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, type ReactNode, useEffect, useRef, useState } from 'react';
 import type { Theme } from '../../features/appearance/model/theme-cookie';
 import { AppearanceControls } from '../../features/appearance/ui/appearance-controls';
 import { AppBrand } from '../../shared/ui/app-brand';
@@ -33,13 +33,16 @@ export function WorkspaceNavigation({ ticketList, listLink, theme, newTicketHref
     }
   }, []);
 
-  function openMenu() {
+  function openMenu(event: MouseEvent<HTMLButtonElement>) {
+    // WebKit does not focus a clicked button. Give the native dialog a return target.
+    event.currentTarget.focus();
     dialog.current?.showModal();
     setOpen(true);
   }
 
   return (
     <>
+      <a className="workspace-skip" href="#ticket-history" tabIndex={0}>К переписке</a>
       <nav className="workspace-rail" aria-label="Основная навигация">
         <Link href={listLink.href} aria-label={listLink.label} title={listLink.label} aria-current={pathname === listPath ? 'page' : undefined}><Icon name="ticket" /></Link>
         <button type="button" aria-label="Настройки" title="Настройки" aria-haspopup="dialog" aria-expanded={open} onClick={openMenu}><Icon name="settings" /></button>

@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { Icon } from '../../../shared/ui/icon';
-import { AssistantDraftPanel, type AssistantDraft } from './assistant-draft-panel';
+import { AssistantDraftPanel, type AssistantDraft, type DraftInsertion } from './assistant-draft-panel';
 import './composer.css';
 
 export type MessageComposerProps = {
@@ -45,14 +45,28 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
     setNotice('');
   };
 
-  const insertDraft = (text: string) => {
+  const insertDraft = (text: string, mode: DraftInsertion) => {
     if (readOnlyReason || !textareaRef.current) return;
     const field = textareaRef.current;
-    updateInput(text);
-    setNotice('Черновик вставлен в ответ. Отправьте его отдельным действием.');
+    const start = mode === 'selection' ? field.selectionStart : 0;
+    const end = mode === 'selection' ? field.selectionEnd : value.length;
+    const available = field.maxLength - value.length + end - start;
+    // Both textarea offsets and the API limit count UTF-16 code units.
+    const inserted = text.slice(0, available).replace(/[\uD800-\uDBFF]$/, '');
+    if (!inserted) {
+      setNotice(`Нет места для черновика. Лимит сообщения — ${field.maxLength} символов.`);
+      field.focus();
+      return;
+    }
+
+    updateInput(value.slice(0, start) + inserted + value.slice(end));
+    setNotice(inserted.length < text.length
+      ? `Черновик вставлен частично. Лимит сообщения — ${field.maxLength} символов.`
+      : 'Черновик вставлен в ответ. Отправьте его отдельным действием.');
     requestAnimationFrame(() => {
       field.focus();
-      field.setSelectionRange(text.length, text.length);
+      const caret = start + inserted.length;
+      field.setSelectionRange(caret, caret);
       resizeTextarea(field);
     });
   };
@@ -84,21 +98,32 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
   };
 
   return (
-    <div className="message-composer">
-      {!readOnlyReason && draftNotice && (
-        <div className="ai-draft-empty flex flex-wrap items-center gap-2">
-          <span role="status">{draftNotice}</span>
-          {onRefreshDraft && (
-            <button className="app-action bg-selection" type="button" onClick={onRefreshDraft}>
-              Проверить черновик снова
-            </button>
-          )}
-        </div>
-      )}
-      {!readOnlyReason && draft?.text && (
-        <AssistantDraftPanel draft={draft} hasAnswer={value.length > 0} onInsert={insertDraft} />
-      )}
-
+    <>
+      <div className="composer-extras">
+        {!readOnlyReason && draftNotice && (
+          <div className="ai-draft-empty flex flex-wrap items-center gap-2">
+            <span role="status">{draftNotice}</span>
+            {onRefreshDraft && (
+              <button className="app-action bg-selection" type="button" onClick={onRefreshDraft}>
+                Проверить черновик снова
+              </button>
+            )}
+          </div>
+        )}
+        {!readOnlyReason && draft?.text && (
+          <AssistantDraftPanel draft={draft} hasAnswer={value.length > 0} onInsert={insertDraft} />
+        )}
+        <p id={noticeId} className="composer-note" role="status" aria-live="polite">
+          {readOnlyReason && <span className={value ? 'block' : 'sr-only'}>{readOnlyReason}</span>}
+          {notice && <span className="block">{notice}</span>}
+          {deliveryNotice && <span key={deliveryNoticeKey} className={deliveryNotice === 'Сообщение отправлено.' ? 'block composer-note-success' : 'block'}>{deliveryNotice}</span>}
+        </p>
+        {onShowFailed && (
+          <button className="app-action mx-2 self-start bg-selection" type="button" onClick={onShowFailed}>
+            К неотправленному сообщению
+          </button>
+        )}
+      </div>
       <div className="composer-capsule">
         <textarea
           ref={textareaRef}
@@ -122,16 +147,6 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
           <Icon name="send" aria-hidden="true" />
         </button>
       </div>
-      <p id={noticeId} className="composer-note" role="status" aria-live="polite">
-        {readOnlyReason && <span className={value ? 'block' : 'sr-only'}>{readOnlyReason}</span>}
-        {notice && <span className="block">{notice}</span>}
-        {deliveryNotice && <span key={deliveryNoticeKey} className={deliveryNotice === 'Сообщение отправлено.' ? 'block composer-note-success' : 'block'}>{deliveryNotice}</span>}
-      </p>
-      {onShowFailed && (
-        <button className="app-action mx-2 self-start bg-selection" type="button" onClick={onShowFailed}>
-          К неотправленному сообщению
-        </button>
-      )}
-    </div>
+    </>
   );
 }

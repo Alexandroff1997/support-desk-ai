@@ -2,8 +2,11 @@
 
 import type { DraftCitation } from '@support-desk/contracts';
 import { useId, useRef, useState } from 'react';
+import { categoryLabel } from '../../../entities/ticket/model/category-label';
 import { Button } from '../../../shared/ui/button';
 import { Icon } from '../../../shared/ui/icon';
+
+export type DraftInsertion = 'selection' | 'replace';
 
 export type AssistantDraft = {
   id?: string;
@@ -17,35 +20,31 @@ export type AssistantDraft = {
 export function AssistantDraftPanel({ draft, hasAnswer, onInsert }: {
   draft: AssistantDraft;
   hasAnswer: boolean;
-  onInsert: (text: string) => void;
+  onInsert: (text: string, mode: DraftInsertion) => void;
 }) {
   const dialogId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
-  const [replaceDraft, setReplaceDraft] = useState<string>();
+  const [pendingDraft, setPendingDraft] = useState<string>();
   const version = draft.id ?? draft.text;
-  const confirmReplace = !draft.stale && replaceDraft === version;
+  const choosingInsertion = hasAnswer && !draft.stale && pendingDraft === version;
 
   function closeDialog() {
     if (dialog.current?.open) dialog.current.close();
   }
 
-  function insert() {
+  function insert(mode: DraftInsertion) {
     if (draft.stale) return;
-    if (hasAnswer && !confirmReplace) {
-      setReplaceDraft(version);
-      return;
-    }
     closeDialog();
-    setReplaceDraft(undefined);
-    onInsert(draft.text);
+    setPendingDraft(undefined);
+    onInsert(draft.text, mode);
   }
 
   const content = (
     <>
       {(draft.category || draft.needsHuman || draft.stale) && (
         <ul className="ai-draft__meta">
-          {draft.category && <li>Категория заявки: {draft.category}</li>}
+          {draft.category && <li>Категория заявки: {categoryLabel(draft.category)}</li>}
           {draft.needsHuman && <li>Нужна проверка оператора</li>}
           {draft.stale && <li className="text-error" role="status">Черновик устарел</li>}
         </ul>
@@ -65,17 +64,19 @@ export function AssistantDraftPanel({ draft, hasAnswer, onInsert }: {
         </details>
       )}
       <div className="ai-draft__actions">
-        {confirmReplace ? (
+        {choosingInsertion ? (
           <>
-            <p className="text-sm" role="status">Заменить набранный ответ черновиком?</p>
+            <p className="text-sm" role="status">Как вставить черновик?</p>
+            <Button onClick={() => insert('selection')}>Вставить у курсора</Button>
+            <Button variant="secondary" onClick={() => insert('replace')}>Заменить ответ</Button>
             <Button variant="secondary" onClick={() => {
-              setReplaceDraft(undefined);
+              setPendingDraft(undefined);
               closeDialog();
             }}>Отмена</Button>
-            <Button onClick={insert}>Заменить ответ</Button>
           </>
         ) : (
-          <button className="ai-draft__insert" type="button" disabled={draft.stale} onClick={insert}>
+          <button className="ai-draft__insert" type="button" disabled={draft.stale}
+            onClick={() => hasAnswer ? setPendingDraft(version) : insert('replace')}>
             <Icon className="size-5" name="arrowRight" aria-hidden="true" />
             Вставить в ответ
           </button>
@@ -98,7 +99,11 @@ export function AssistantDraftPanel({ draft, hasAnswer, onInsert }: {
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={dialogId}
-        onClick={() => { dialog.current?.showModal(); setOpen(true); }}
+        onClick={(event) => {
+          event.currentTarget.focus();
+          dialog.current?.showModal();
+          setOpen(true);
+        }}
       >
         <Icon name="rabbit" aria-hidden="true" />
         ИИ-черновик
@@ -109,7 +114,7 @@ export function AssistantDraftPanel({ draft, hasAnswer, onInsert }: {
         id={dialogId}
         aria-label="ИИ-черновик"
         className="ai-draft__dialog"
-        onClose={() => { setOpen(false); setReplaceDraft(undefined); }}
+        onClose={() => { setOpen(false); setPendingDraft(undefined); }}
       >
         {open && (
           <>

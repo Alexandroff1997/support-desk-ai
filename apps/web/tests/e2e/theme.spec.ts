@@ -17,6 +17,11 @@ async function workspacePicker(page: Page) {
   return page.getByRole('dialog', { name: 'Меню' }).getByRole('button', { name: 'Тёмная тема' });
 }
 
+async function systemThemePicker(page: Page) {
+  await page.getByRole('button', { name: 'Настройки' }).click();
+  return page.getByRole('dialog', { name: 'Меню' }).getByRole('button', { name: 'Системная тема' });
+}
+
 function luminance(rgb: string) {
   const channels = rgb.match(/[\d.]+/g)?.map(Number) ?? [];
   if (channels.length !== 3) throw new Error(`Expected an opaque RGB color, got ${rgb}`);
@@ -129,6 +134,38 @@ test('system theme follows OS changes until the day-night button sets an explici
   await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
 });
 
+test('system theme can be restored across reload and follows later OS changes', async ({ page, context, baseURL }) => {
+  await context.addCookies([{ name: 'theme', value: 'light', url: baseURL! }]);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await signInAsAgent(page);
+
+  let systemToggle = await systemThemePicker(page);
+  await expect(systemToggle).toHaveAttribute('aria-pressed', 'false');
+  await systemToggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'system');
+  await expect(systemToggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
+
+  await page.keyboard.press('Escape');
+  await page.reload();
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(250, 252, 254)');
+  systemToggle = await systemThemePicker(page);
+  await expect(systemToggle).toHaveAttribute('aria-pressed', 'true');
+
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
+  systemToggle = await systemThemePicker(page);
+  await systemToggle.click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(systemToggle).toHaveAttribute('aria-pressed', 'false');
+
+  await page.keyboard.press('Escape');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
+});
+
 for (const [theme, canvas, surface] of [
   ['light', 'rgb(250, 252, 254)', 'rgb(252, 253, 255)'],
   ['dark', 'rgb(20, 20, 20)', 'rgb(30, 32, 34)'],
@@ -152,7 +189,10 @@ for (const [theme, canvas, surface] of [
     }
 
     const details = page.getByRole('region', { name: 'Детали заявки' }).getByText('Описание', { exact: true });
+    // A programmatic focus after a pointer click need not match :focus-visible in Firefox.
+    await page.keyboard.press('Tab');
     await details.focus();
+    await expect(details).toHaveCSS('outline-style', 'solid');
     await expect(details).toHaveCSS('outline-width', '2px');
     expect(contrast((await getColors(details)).outlineColor, surface)).toBeGreaterThanOrEqual(3);
 

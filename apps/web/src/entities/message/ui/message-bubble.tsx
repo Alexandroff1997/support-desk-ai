@@ -34,7 +34,7 @@ export function MessageBubble({ message, outgoing, groupPosition, delivery, foot
         <span className="bubble-meta">
           <time dateTime={message.createdAt}>{time}</time>
           {outgoing && delivery !== 'failed' && (
-            <span className="bubble-receipt" aria-label={delivery === 'pending' ? 'Отправляется' : 'Отправлено'} title={delivery === 'pending' ? 'Отправляется' : 'Отправлено'}>
+            <span className="bubble-receipt" role="img" aria-label={delivery === 'pending' ? 'Отправляется' : 'Отправлено'} title={delivery === 'pending' ? 'Отправляется' : 'Отправлено'}>
               <Icon name={delivery === 'pending' ? 'clock' : 'check'} />
             </span>
           )}

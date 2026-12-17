@@ -13,6 +13,7 @@ export function ChatScrollRegion({ children, firstId, lastId, header, composer }
   const headerLayer = useRef<HTMLDivElement>(null);
   const composerLayer = useRef<HTMLDivElement>(null);
   const follow = useRef(true);
+  const measured = useRef({ width: 0, height: 0 });
   const anchor = useRef<{ id: string; top: number } | null>(null);
 
   useLayoutEffect(() => {
@@ -32,9 +33,15 @@ export function ChatScrollRegion({ children, firstId, lastId, header, composer }
 
   useLayoutEffect(() => {
     const element = region.current!;
+    const conversation = element.parentElement!;
     let headerHeight = 0;
 
     function updateLayout() {
+      // Size the header against the actual reply panel before measuring the history insets.
+      const height = `${composerLayer.current?.getBoundingClientRect().height ?? 0}px`;
+      if (conversation.style.getPropertyValue('--composer-overlay-height') !== height) {
+        conversation.style.setProperty('--composer-overlay-height', height);
+      }
       const nextHeaderHeight = headerLayer.current?.getBoundingClientRect().height ?? 0;
       const headerChange = nextHeaderHeight - headerHeight;
       const scrollTop = element.scrollTop;
@@ -42,11 +49,8 @@ export function ChatScrollRegion({ children, firstId, lastId, header, composer }
         headerHeight = nextHeaderHeight;
         element.style.setProperty('--chat-header-height', `${headerHeight}px`);
       }
-      const height = `${composerLayer.current?.getBoundingClientRect().height ?? 0}px`;
-      if (element.style.getPropertyValue('--composer-overlay-height') !== height) {
-        element.style.setProperty('--composer-overlay-height', height);
-      }
-      if (element.clientHeight && follow.current) {
+      measured.current = { width: element.clientWidth, height: element.clientHeight };
+      if (measured.current.height && follow.current) {
         element.scrollTop = element.scrollHeight;
       } else if (headerChange && scrollTop > 0) {
         element.scrollTop = scrollTop + headerChange;
@@ -55,21 +59,33 @@ export function ChatScrollRegion({ children, firstId, lastId, header, composer }
       if (first && anchor.current) anchor.current.top = first.offsetTop;
     }
     updateLayout();
-    const observer = new ResizeObserver(updateLayout);
-    observer.observe(element);
+    // Applying the composer inset can resize the observed header. Write outside the delivery cycle.
+    let frame: number | undefined;
+    const observer = new ResizeObserver(() => {
+      if (frame !== undefined) return;
+      frame = requestAnimationFrame(() => {
+        frame = undefined;
+        updateLayout();
+      });
+    });
+    observer.observe(element, { box: 'border-box' });
     if (headerLayer.current) observer.observe(headerLayer.current);
     if (composerLayer.current) observer.observe(composerLayer.current);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (frame !== undefined) cancelAnimationFrame(frame);
+    };
   }, []);
 
   return (
     <div className="conversation workspace-pattern" tabIndex={-1}>
       {header && <div ref={headerLayer} className="chat-header-layer">{header}</div>}
-      <div ref={region} role="region" aria-label="История переписки" tabIndex={0} className="chat-history"
+      <div ref={region} id="ticket-history" role="region" aria-label="История переписки" tabIndex={0} className="chat-history"
         onScroll={({ currentTarget }) => {
-          if (currentTarget.clientHeight) {
-            follow.current = currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 40;
-          }
+          // A queued scroll can run after reflow but before ResizeObserver adjusts the insets.
+          const { width, height } = measured.current;
+          if (!height || currentTarget.clientHeight !== height || currentTarget.clientWidth !== width) return;
+          follow.current = currentTarget.scrollHeight - currentTarget.scrollTop - height < 40;
         }}
       >
         {children}

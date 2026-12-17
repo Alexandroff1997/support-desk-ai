@@ -84,3 +84,27 @@ it('switches a dark system preference to light on the first click', async () => 
   expect(toggle).toHaveAttribute('aria-pressed', 'false');
   expect(document.cookie).toContain('theme=light');
 });
+
+it('restores the system theme and fixes the effective theme when system mode is turned off', async () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+  const user = userEvent.setup();
+  render(<ThemePicker initialTheme="light" />);
+
+  const systemToggle = screen.getByRole('button', { name: 'Системная тема' });
+  expect(systemToggle).toHaveAttribute('title', 'Следовать системной теме');
+  await user.click(systemToggle);
+
+  expect(systemToggle).toHaveAttribute('aria-pressed', 'true');
+  expect(document.documentElement).toHaveAttribute('data-theme', 'system');
+  expect(document.cookie).toContain('theme=system');
+
+  await user.click(systemToggle);
+
+  expect(systemToggle).toHaveAttribute('aria-pressed', 'false');
+  expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+  expect(document.cookie).toContain('theme=dark');
+});
