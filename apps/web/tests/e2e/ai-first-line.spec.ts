@@ -9,7 +9,7 @@ test('customer can hand an active bot conversation to an operator', async ({ pag
   await page.getByLabel('Электронная почта').fill('customer1@example.test');
   await page.getByLabel('Пароль').fill('SupportDeskDemo123!');
   await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page).toHaveURL(/\/tickets$/);
+  await expect(page).toHaveURL(/\/help$/);
   await page.goto(`/tickets/${ticketId}`);
 
   await expect(page.getByText('Виртуальный помощник', { exact: true })).toBeVisible();
@@ -39,7 +39,7 @@ test('quick handoff under a solution identifies the source message', async ({ pa
   await page.getByLabel('Электронная почта').fill('customer1@example.test');
   await page.getByLabel('Пароль').fill('SupportDeskDemo123!');
   await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page).toHaveURL(/\/tickets$/);
+  await expect(page).toHaveURL(/\/help$/);
   await page.goto(`/tickets/${ticketId}`);
 
   let actionBody: unknown;

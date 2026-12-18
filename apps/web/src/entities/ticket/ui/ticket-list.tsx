@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { Icon } from '../../../shared/ui/icon';
 import { TicketStatus } from './ticket-status';
 
+const time = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
+
 type TicketListProps = {
   tickets: readonly TicketSummary[];
   ticketHref: (ticket: TicketSummary) => string;
@@ -19,7 +21,9 @@ export function TicketList({ tickets, ticketHref, activeTicketId, showTable = fa
         {tickets.map((ticket) => (
           <li key={ticket.id}>
             <Link href={ticketHref(ticket)} title={ticket.subject} aria-current={ticket.id === activeTicketId ? 'page' : undefined}>
-              <Icon name="chat" /><span>{ticket.subject}</span>
+              <Icon name="chat" />
+              <span><b>{ticket.subject}</b><TicketStatus status={ticket.status} /></span>
+              <time dateTime={ticket.updatedAt}>{time.format(new Date(ticket.updatedAt))}</time>
             </Link>
           </li>
         ))}
@@ -60,7 +64,7 @@ export function TicketList({ tickets, ticketHref, activeTicketId, showTable = fa
               {tickets.map((ticket) => (
                 <tr key={ticket.id}>
                   <td className="px-5">
-                    <Link href={ticketHref(ticket)} className="inline-flex min-h-(--support-control-height) items-center gap-2 rounded-sm font-semibold text-action wrap-anywhere hover:text-action-hover">
+                    <Link href={ticketHref(ticket)} className="inline-flex min-h-(--support-control-height) items-center gap-2 rounded-sm font-semibold text-foreground wrap-anywhere hover:text-link">
                       <Icon name="chat" className="size-5 shrink-0" />
                       {ticket.subject}
                     </Link>

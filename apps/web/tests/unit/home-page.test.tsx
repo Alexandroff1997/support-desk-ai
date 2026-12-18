@@ -8,7 +8,7 @@ const { getServerSession, redirect } = vi.hoisted(() => ({
 
 vi.mock('../../src/entities/session/api/get-me.server', () => ({ getServerSession }));
 vi.mock('next/navigation', () => ({ redirect }));
-it.each([['customer', '/tickets'], ['agent', '/desk']])('redirects a signed-in %s to their home', async (role, href) => {
+it.each([['customer', '/help'], ['agent', '/desk']])('redirects a signed-in %s to their home', async (role, href) => {
   getServerSession.mockResolvedValue({ role });
   await expect(async () => HomePage()).rejects.toThrow(`Redirect to ${href}`);
   expect(redirect).toHaveBeenLastCalledWith(href);

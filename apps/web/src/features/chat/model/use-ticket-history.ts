@@ -17,6 +17,7 @@ export function useTicketHistory(
 ) {
   const socket = useSessionSocket();
   const [history, dispatch] = useReducer(messageHistoryReducer, initialHistory, createMessageHistory);
+  const [connectionNotice, setConnectionNotice] = useState<string>();
   const [olderStatus, setOlderStatus] = useState<'idle' | 'loading' | 'error'>('idle');
   const cursor = useRef(history.cursor);
   const scope = useRef<AbortController | null>(null);
@@ -119,6 +120,7 @@ export function useTicketHistory(
         receiveMessages(buffer);
         buffer = [];
         subscription = 'joined';
+        setConnectionNotice(undefined);
       } catch {
         if (isCurrent()) {
           subscription = 'idle';
@@ -128,6 +130,7 @@ export function useTicketHistory(
     }
 
     function disconnect() {
+      setConnectionNotice(navigator.onLine ? 'Восстанавливаем соединение…' : 'Нет подключения к сети');
       generation += 1;
       buffer = [];
       subscription = 'idle';
@@ -136,6 +139,7 @@ export function useTicketHistory(
     }
 
     function connectionError(error: Error) {
+      setConnectionNotice('Сообщения могут приходить с задержкой');
       if (error.message === 'UNAUTHENTICATED') void catchUp();
     }
 
@@ -150,7 +154,7 @@ export function useTicketHistory(
       if (document.visibilityState === 'visible') refresh();
     }
 
-    const goOffline = () => { socket.disconnect(); };
+    const goOffline = () => { setConnectionNotice('Нет подключения к сети'); socket.disconnect(); };
     // Register the listener before asking the server to join the ticket room.
     socket.on(socketEvents.messageCreated, receive);
     socket.on(socketEvents.ticketStatusChanged, receiveStatusChange);
@@ -209,6 +213,7 @@ export function useTicketHistory(
   }
 
   return {
+    connectionNotice,
     messages: history.messages,
     latestMessage: history.pendingMessages.at(-1) ?? history.messages.at(-1),
     outgoingMessages: history.outgoingMessages,

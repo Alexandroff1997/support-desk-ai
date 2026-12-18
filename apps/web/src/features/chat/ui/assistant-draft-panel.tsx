@@ -24,6 +24,7 @@ export function AssistantDraftPanel({ draft, hasAnswer, onInsert }: {
 }) {
   const dialogId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
+  const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
   const [pendingDraft, setPendingDraft] = useState<string>();
   const version = draft.id ?? draft.text;
@@ -86,11 +87,21 @@ export function AssistantDraftPanel({ draft, hasAnswer, onInsert }: {
   );
 
   return (
-    <div className="ai-draft">
+    <div className="ai-draft" onKeyDown={(event) => {
+      if (event.key !== 'Escape' || open) return;
+      setPendingDraft(undefined);
+      setCollapsed(true);
+      event.currentTarget.querySelector<HTMLButtonElement>('.ai-draft__heading')?.focus();
+    }}>
       {!open && (
         <section className="ai-draft__desktop" aria-label="ИИ-черновик">
-          <div className="ai-draft__heading"><Icon name="rabbit" aria-hidden="true" />ИИ-черновик</div>
-          {content}
+          <button type="button" className="ai-draft__heading" aria-expanded={!collapsed}
+            onClick={() => { setCollapsed(!collapsed); setPendingDraft(undefined); }}>
+            <span className="ai-mark">ИИ</span>Черновик ответа
+            <span className="ai-draft__private">Только вам</span>
+            <Icon name="chevron" />
+          </button>
+          {!collapsed && content}
         </section>
       )}
       <button
@@ -105,8 +116,9 @@ export function AssistantDraftPanel({ draft, hasAnswer, onInsert }: {
           setOpen(true);
         }}
       >
-        <Icon name="rabbit" aria-hidden="true" />
+        <Icon name="orbit" className="ai-mark" />
         ИИ-черновик
+        <span className={draft.stale ? 'text-error' : 'ai-draft__private'}>{draft.stale ? 'Устарел' : 'Только вам'}</span>
         <Icon className="ai-draft__chevron" name="chevron" aria-hidden="true" />
       </button>
       <dialog
@@ -119,8 +131,8 @@ export function AssistantDraftPanel({ draft, hasAnswer, onInsert }: {
         {open && (
           <>
             <header className="ai-draft__heading">
-              <Icon name="rabbit" aria-hidden="true" />
-              ИИ-черновик
+              <span className="ai-mark">ИИ</span>
+              Черновик ответа
               <Button variant="secondary" className="ml-auto" aria-label="Закрыть черновик" onClick={closeDialog}>
                 <Icon className="size-5" name="close" aria-hidden="true" />
               </Button>

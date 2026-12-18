@@ -31,11 +31,11 @@ const ticket = {
   updatedAt: '2026-12-10T00:00:00.000Z',
 };
 
-function renderDashboard() {
+function renderDashboard(scope: 'mine' | 'queue' = 'queue') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <TicketDashboard scope="queue" operatorId="current-operator" />
+      <TicketDashboard scope={scope} operatorId="current-operator" />
     </QueryClientProvider>,
   );
 }
@@ -62,6 +62,34 @@ it('offers a visible manual refresh for the operator queue', async () => {
   await waitFor(() => expect(listTicketsMock.mock.calls.length).toBeGreaterThan(before));
 });
 
+it('only offers relevant controls for the open queue and searches by order or subject', async () => {
+  listTicketsMock.mockResolvedValue({ items: [ticket, { ...ticket, id: 'second-ticket', orderNumber: 1042, subject: 'Помощь с возвратом' }], nextCursor: null });
+  renderDashboard();
+  const search = await screen.findByRole('searchbox');
+  expect(screen.queryByRole('group', { name: 'Фильтр по статусу' })).not.toBeInTheDocument();
+  fireEvent.change(search, { target: { value: '1042' } });
+  expect(screen.getAllByRole('link', { name: /Помощь с возвратом/ })).toHaveLength(2);
+  expect(screen.queryByText(ticket.subject)).not.toBeInTheDocument();
+  fireEvent.change(search, { target: { value: 'ПРИШЁЛ' } });
+  expect(screen.getAllByText(ticket.subject)).toHaveLength(2);
+  expect(screen.queryByText('Помощь с возвратом')).not.toBeInTheDocument();
+  expect(listTicketsMock).toHaveBeenCalledWith('queue', null, expect.anything(), undefined);
+});
+
+it('requests filtered pages from the server and preserves focus on the active filter', async () => {
+  listTicketsMock.mockResolvedValueOnce({ items: [ticket], nextCursor: 'next-page' })
+    .mockResolvedValueOnce({ items: [{ ...ticket, status: 'in_progress', subject: 'Обмен' }], nextCursor: null });
+  renderDashboard('mine');
+  const filter = await screen.findByRole('button', { name: 'В работе' });
+  filter.focus();
+  fireEvent.click(filter);
+  expect(await screen.findAllByText('Обмен')).toHaveLength(2);
+  expect(screen.queryByText(ticket.subject)).not.toBeInTheDocument();
+  expect(filter).toHaveFocus();
+  expect(filter).toHaveAttribute('aria-pressed', 'true');
+  expect(listTicketsMock).toHaveBeenCalledWith('mine', null, expect.anything(), 'in_progress');
+});
+
 it('reconciles queue and assigned tickets after an ambiguous claim response', async () => {
   let queueReads = 0;
   listTicketsMock.mockImplementation(async (scope: string) => ({
@@ -76,7 +104,7 @@ it('reconciles queue and assigned tickets after an ambiguous claim response', as
   fireEvent.click(screen.getAllByRole('button', { name: 'Взять в работу' })[0]);
 
   await waitFor(() => expect(pushMock).toHaveBeenCalledWith(`/tickets/${ticket.id}`));
-  expect(listTicketsMock).toHaveBeenCalledWith('queue', null, expect.anything());
+  expect(listTicketsMock).toHaveBeenCalledWith('queue', null, expect.anything(), undefined);
   expect(getTicketMock).toHaveBeenCalledWith(ticket.id, expect.anything());
   await waitFor(() => expect(screen.getByText('Очередь пуста')).toBeVisible());
 });

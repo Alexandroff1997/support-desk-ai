@@ -21,7 +21,7 @@ test('links a customer order to the ticket and loads the next account’s orders
   const agent = await browser.newPage({ baseURL });
   try {
     await signIn(customer, 'customer1@example.test');
-    await customer.getByRole('link', { name: 'Новая заявка' }).click();
+    await customer.getByRole('link', { name: 'Написать в поддержку' }).click();
     const orders = customer.getByRole('combobox', { name: 'Заказ (необязательно)' });
     await expect(orders.getByRole('option', { name: /№1042/ })).toBeAttached();
     await expect(orders.getByRole('option', { name: /№1048/ })).toBeAttached();
@@ -42,10 +42,11 @@ test('links a customer order to the ticket and loads the next account’s orders
     await expect(agent.getByRole('region', { name: 'Детали заявки' }).getByText('Заказ №1042', { exact: true })).toBeVisible();
 
     await customer.goto('/tickets');
-    await customer.getByRole('button', { name: 'Выйти' }).click();
+    await customer.getByRole('button', { name: 'Профиль и настройки' }).click();
+    await customer.getByRole('dialog', { name: 'Профиль и настройки' }).getByRole('button', { name: 'Выйти' }).click();
     await expect(customer).toHaveURL(/\/login$/);
     await signIn(customer, 'customer2@example.test');
-    await customer.getByRole('link', { name: 'Новая заявка' }).click();
+    await customer.getByRole('link', { name: 'Написать в поддержку' }).click();
     await expect(orders.getByRole('option', { name: /№1051/ })).toBeAttached();
     await expect(orders.getByRole('option')).toHaveCount(2);
     await expect(orders).toHaveValue('');
@@ -67,6 +68,8 @@ test('customer tickets stay private and only one operator can claim and close a 
   contexts.push(agent2.context);
 
   try {
+    await customer1.page.getByRole('link', { name: 'Мои заявки', exact: true }).click();
+    await customer2.page.getByRole('link', { name: 'Мои заявки', exact: true }).click();
     await expect(customer1.page).toHaveURL(/\/tickets$/);
     await expect(customer1.page.getByRole('heading', { name: 'Мои заявки' })).toBeVisible();
     await expect(customer2.page).toHaveURL(/\/tickets$/);
@@ -164,7 +167,7 @@ test('both open conversations reflect resolution changes without a reload', asyn
   try {
     await signIn(customer, 'customer1@example.test');
     await signIn(agent, 'agent1@example.test');
-    await expect(customer).toHaveURL(/\/tickets$/);
+    await expect(customer).toHaveURL(/\/help$/);
     await expect(agent).toHaveURL(/\/desk$/);
     const headers = { Origin: baseURL! };
     const created = await customer.request.post('/api/tickets', {
@@ -217,7 +220,7 @@ test('both open conversations reflect resolution changes without a reload', asyn
 test('loads the next page of real tickets as mobile cards', async ({ page, baseURL }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'customer2@example.test');
-  await expect(page).toHaveURL(/\/tickets$/);
+  await expect(page).toHaveURL(/\/help$/);
 
   const prefix = `Pagination ${Date.now()}`;
   const responses = await Promise.all(Array.from({ length: 21 }, (_, index) => page.request.post('/api/tickets', {
@@ -226,7 +229,8 @@ test('loads the next page of real tickets as mobile cards', async ({ page, baseU
   })));
   expect(responses.map((response) => response.status())).toEqual(Array(21).fill(201));
 
-  await page.reload();
+  await page.getByRole('link', { name: 'Все заявки' }).click();
+  await expect(page).toHaveURL(/\/tickets$/);
   const list = page.getByRole('region', { name: 'Список заявок' });
   const cards = list.getByRole('link', { name: new RegExp(prefix) });
   await expect(cards).toHaveCount(20);

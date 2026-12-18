@@ -13,8 +13,8 @@ async function signIn(page: Page, email: string) {
 
 async function loginAsCustomer(page: Page, account = 'customer1@example.test') {
   await signIn(page, account);
-  await expect(page).toHaveURL(/\/tickets$/);
-  await expect(page.getByRole('heading', { name: 'Мои заявки' })).toBeVisible();
+  await expect(page).toHaveURL(/\/help$/);
+  await expect(page.getByRole('heading', { name: /Чем помочь/ })).toBeVisible();
 }
 
 test('rejects invalid credentials on the dark mobile login screen', async ({ page }, testInfo) => {
@@ -36,10 +36,12 @@ test('customer login uses a real HttpOnly API session and guards SSR routes', as
   await page.setViewportSize({ width: 390, height: 844 });
   await loginAsCustomer(page);
   await setTheme(page, 'light');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(250, 252, 254)');
-  await expect(page.getByRole('region', { name: 'Аккаунт' })).toHaveCSS('background-color', 'rgb(252, 253, 255)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await page.getByRole('button', { name: 'Профиль и настройки' }).click();
+  await expect(page.getByRole('dialog', { name: 'Профиль и настройки' })).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await page.keyboard.press('Escape');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await page.screenshot({ path: testInfo.outputPath('tickets-light-mobile.png') });
+  await page.screenshot({ path: testInfo.outputPath('help-light-mobile.png') });
   const webCookie = (await context.cookies(baseURL)).find(({ name }) => name === 'sid');
   expect(webCookie?.httpOnly).toBe(true);
 
@@ -52,9 +54,12 @@ test('customer login uses a real HttpOnly API session and guards SSR routes', as
 
   const loginHtml = await page.request.get('/login', { maxRedirects: 0 });
   expect(loginHtml.status()).toBe(307);
-  expect(loginHtml.headers().location).toMatch(/\/tickets$/);
+  expect(loginHtml.headers().location).toMatch(/\/help$/);
 
   await page.goto('/desk');
+  await expect(page).toHaveURL(/\/help$/);
+  await expect(page.getByRole('heading', { name: /Чем помочь/ })).toBeVisible();
+  await page.getByRole('link', { name: 'Мои заявки', exact: true }).click();
   await expect(page).toHaveURL(/\/tickets$/);
   await expect(page.getByRole('heading', { name: 'Мои заявки' })).toBeVisible();
 });
@@ -74,7 +79,8 @@ test('guest login resumes the local ticket URL including its query', async ({ pa
   const account = 'customer2@example.test';
   await loginAsCustomer(page, account);
   const ticket = await createSessionTicket(page, 'direct link');
-  await page.getByRole('button', { name: 'Выйти' }).click();
+  await page.getByRole('button', { name: 'Профиль и настройки' }).click();
+  await page.getByRole('dialog', { name: 'Профиль и настройки' }).getByRole('button', { name: 'Выйти' }).click();
   await expect(page).toHaveURL(/\/login$/);
 
   const returnTo = `${ticket.href}?probe=resume`;
@@ -94,8 +100,10 @@ test('operator login opens the queue', async ({ page }, testInfo) => {
   await expect(page).toHaveURL(/\/desk$/);
   await expect(page.getByRole('heading', { name: 'Очередь', exact: true })).toBeVisible();
   await setTheme(page, 'dark');
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(20, 20, 20)');
-  await expect(page.getByRole('region', { name: 'Аккаунт' })).toHaveCSS('background-color', 'rgb(30, 32, 34)');
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(17, 16, 21)');
+  await page.getByRole('button', { name: 'Профиль и настройки' }).click();
+  await expect(page.getByRole('dialog', { name: 'Профиль и настройки' })).toHaveCSS('background-color', 'rgb(27, 26, 32)');
+  await page.keyboard.press('Escape');
   await page.screenshot({ path: testInfo.outputPath('desk-dark-desktop.png') });
 });
 
@@ -123,7 +131,7 @@ test('revoked server session is detected on focus and sends the user to login', 
   const me = page.waitForResponse('**/api/me');
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
   expect((await me).status()).toBe(401);
-  await expect(page).toHaveURL('/login?reason=expired&returnTo=%2Ftickets');
+  await expect(page).toHaveURL('/login?reason=expired&returnTo=%2Fhelp');
   await expect(page.getByText('Сессия завершилась. Войдите снова.')).toBeVisible();
 });
 
@@ -169,14 +177,15 @@ test('logout revokes only its browser session', async ({ browser, baseURL }) => 
     expect(crossOriginLogout.status()).toBe(403);
     expect((await firstPage.request.get('/api/me')).status()).toBe(200);
 
-    await firstPage.getByRole('button', { name: 'Выйти' }).click();
+    await firstPage.getByRole('button', { name: 'Профиль и настройки' }).click();
+    await firstPage.getByRole('dialog', { name: 'Профиль и настройки' }).getByRole('button', { name: 'Выйти' }).click();
     await expect(firstPage).toHaveURL(/\/login$/);
 
     const firstMe = await firstPage.request.get(`${apiOrigin}/api/me`);
     expect(firstMe.status()).toBe(401);
     const secondMe = await secondPage.request.get(`${apiOrigin}/api/me`);
     expect(secondMe.status()).toBe(200);
-    await expect(secondPage).toHaveURL(/\/tickets$/);
+    await expect(secondPage).toHaveURL(/\/help$/);
   } finally {
     await firstContext.close();
     await secondContext.close();

@@ -1,7 +1,8 @@
 import type { SVGProps } from 'react';
 
 export type IconName =
-  | 'rabbit'
+  | 'search'
+  | 'refresh'
   | 'chevron'
   | 'send'
   | 'arrowRight'
@@ -30,7 +31,7 @@ export function Icon({ name, ...props }: IconProps) {
     stroke: 'currentColor',
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
-    strokeWidth: 1.45,
+    strokeWidth: 1.8,
     viewBox: '0 0 24 24',
     'aria-hidden': true,
     focusable: false,
@@ -38,17 +39,14 @@ export function Icon({ name, ...props }: IconProps) {
   };
 
   switch (name) {
-    case 'rabbit':
-      return (
-        <svg {...common}>
-          <path d="M6.7 12.7 5.1 4c-.4-2.8 2.6-3.6 3.5-.9l2.2 7.6a13 13 0 0 1 2.5 0l2-7.5c.8-2.7 3.9-2.1 3.5.6l-1.2 8.8c2.6 1.2 4 3 3.4 5.9-.6 3-4.1 4.3-9 4.3s-8.3-1.3-9-4.3c-.6-2.7.9-4.8 3.7-5.8Z" />
-          <path d="M8.2 16.4h.1m7.4 0h.1m-5 2.1h2.4" />
-        </svg>
-      );
+    case 'search':
+      return <svg {...common}><circle cx="10.5" cy="10.5" r="7.5" /><path d="m16 16 5 5" /></svg>;
+    case 'refresh':
+      return <svg {...common}><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6" /></svg>;
     case 'chevron':
       return <svg {...common}><path d="m4 9 8 7 8-7" /></svg>;
     case 'send':
-      return <svg {...common}><path d="m21 3-7.2 18-3.7-7.1L3 10.2 21 3Z" /><path d="m10.1 13.9 4.7-4.7" /></svg>;
+      return <svg {...common}><path d="M12 20V4m-7 7 7-7 7 7" /></svg>;
     case 'arrowRight':
       return <svg {...common}><path d="M4 12h16m-7-7 7 7-7 7" /></svg>;
     case 'arrowLeft':

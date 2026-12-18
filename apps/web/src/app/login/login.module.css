@@ -1,0 +1,5 @@
+.screen { width: min(480px, 94%); margin: clamp(24px, 10vh, 108px) auto; }
+.panel { padding: clamp(20px, 5vw, 28px); border-radius: 26px; background: var(--support-surface); }
+.panel h1 { margin-bottom: 20px; font-size: var(--support-title); }
+.expired { margin-bottom: 16px; color: var(--support-muted); }
+.panel button[type=submit] { min-height: 52px; }

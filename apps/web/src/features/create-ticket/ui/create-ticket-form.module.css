@@ -1,0 +1,6 @@
+.form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.form input, .form textarea, .form select { display: block; min-height: 48px; margin-top: 6px; border-radius: var(--support-control-radius); background: var(--support-panel); }
+.form textarea { min-height: 120px; resize: vertical; }
+.form label { font-weight: 550; }
+.form [role=alert] { flex-wrap: wrap; }
+.form [type=submit] { min-height: 52px; }

@@ -6,9 +6,9 @@ import { messageKey, type OutgoingMessage } from '../../features/chat/model/mess
 import { ChatScrollRegion } from '../../features/chat/ui/chat-scroll-region';
 import { ChatTimeline } from '../../features/chat/ui/chat-timeline';
 import { MessageComposer, type MessageComposerProps } from '../../features/chat/ui/message-composer';
-import type { Theme } from '../../features/appearance/model/theme-cookie';
 import { Icon } from '../../shared/ui/icon';
 import { WorkspaceNavigation } from './workspace-navigation';
+import './workspace-layout.css';
 
 type NavigationLink = { href: string; label: string };
 
@@ -21,9 +21,10 @@ type TicketWorkspaceProps = {
   earlierMessages?: ReactNode;
   ticketList: ReactNode;
   listLink: NavigationLink;
-  theme: Theme;
+  isOperator?: boolean;
+  ticketSearch: string;
+  onTicketSearchChange: (value: string) => void;
   newTicketHref?: string;
-  sessionAction: ReactNode;
   actions?: ReactNode;
   resolutionPrompt?: ReactNode;
   botControls?: ReactNode;
@@ -34,8 +35,8 @@ type TicketWorkspaceProps = {
 };
 
 export function TicketWorkspace({
-  ticket, messages, ticketList, listLink, theme, currentUserId,
-  newTicketHref, sessionAction, actions, resolutionPrompt, botControls, botAction, botActionPending, handoffSummary,
+  ticket, messages, ticketList, listLink, isOperator, ticketSearch, onTicketSearchChange, currentUserId,
+  newTicketHref, actions, resolutionPrompt, botControls, botAction, botActionPending, handoffSummary,
   composer, earlierMessages, outgoingMessages = [], onRetry,
 }: TicketWorkspaceProps) {
   const timeline = [...messages, ...outgoingMessages];
@@ -45,8 +46,8 @@ export function TicketWorkspace({
   return (
     <div className="ticket-workspace" key={ticket.id}>
       <WorkspaceNavigation
-        theme={theme} listLink={listLink} ticketList={ticketList}
-        newTicketHref={newTicketHref} sessionAction={sessionAction}
+        listLink={listLink} ticketList={ticketList} newTicketHref={newTicketHref}
+        isOperator={isOperator} searchValue={ticketSearch} onSearchChange={onTicketSearchChange}
       />
       <section aria-labelledby="ticket-subject" className="ticket-chat">
         <ChatScrollRegion
@@ -55,7 +56,7 @@ export function TicketWorkspace({
           composer={<>
             {resolutionPrompt}
             {botControls}
-            <MessageComposer {...composer} />
+            <MessageComposer {...composer} draftKey={`${currentUserId}:${ticket.id}`} orderSubject={ticket.orderNumber !== null && !isOperator ? ticket.subject : undefined} />
           </>}
           header={(
             <section className="chat-heading" aria-label="Детали заявки">
@@ -67,12 +68,16 @@ export function TicketWorkspace({
                   {ticket.orderNumber !== null && <p className="order-summary">Заказ №{ticket.orderNumber}</p>}
                 </div>
               </div>
-              <details className="ticket-description">
-                <summary><Icon name="chevron" />Описание</summary>
-                <p>{ticket.description}</p>
-              </details>
+              <div className="chat-heading-tools">
+                <details className="ticket-description">
+                  <summary><Icon name="chevron" />Описание</summary>
+                  <p>{ticket.description}</p>
+                  <small>Заявка {ticket.id}</small>
+                  {isOperator && <small>Клиент {ticket.customerId}</small>}
+                </details>
+                {actions && <div className="ticket-actions">{actions}</div>}
+              </div>
               {handoffSummary}
-              {actions && <div className="ticket-actions">{actions}</div>}
             </section>
           )}
         >

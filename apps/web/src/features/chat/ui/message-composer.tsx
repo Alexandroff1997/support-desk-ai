@@ -1,11 +1,14 @@
 'use client';
 
-import { useId, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
+import { useCallback, useId, useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import { Icon } from '../../../shared/ui/icon';
 import { AssistantDraftPanel, type AssistantDraft, type DraftInsertion } from './assistant-draft-panel';
 import './composer.css';
 
 export type MessageComposerProps = {
+  draftKey?: string;
+  orderSubject?: string;
+  connectionNotice?: string;
   draft?: AssistantDraft;
   draftNotice?: string;
   onRefreshDraft?: () => void;
@@ -16,27 +19,64 @@ export type MessageComposerProps = {
   onSend: (text: string) => Promise<'blocked' | 'blocked-volatile' | void>;
 };
 
-export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyReason, deliveryNotice, deliveryNoticeKey, onShowFailed, onSend }: MessageComposerProps) {
+function orderReplies(subject: string) {
+  if (/возврат|вернуть/iu.test(subject)) {
+    return [
+      ['Срок возврата', 'В какой срок я могу вернуть товар?'],
+      ['Когда вернутся деньги?', 'Когда вернутся деньги за заказ?'],
+    ];
+  }
+  return [
+    ['Перенести доставку', 'Можно перенести доставку на другой день?'],
+    ['Уточнить время', 'Можете уточнить время доставки?'],
+  ];
+}
+
+function resizeTextarea(element: HTMLTextAreaElement) {
+  element.style.height = 'auto';
+  element.style.height = `${Math.min(element.scrollHeight, 144)}px`;
+}
+
+export function MessageComposer({ draftKey, orderSubject, connectionNotice, draft, draftNotice, onRefreshDraft, readOnlyReason, deliveryNotice, deliveryNoticeKey, onShowFailed, onSend }: MessageComposerProps) {
   const noticeId = useId();
   const [value, setValue] = useState('');
   const [notice, setNotice] = useState('');
   const input = useRef({ value: '', revision: 0 });
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  const resizeTextarea = (element: HTMLTextAreaElement) => {
-    element.style.height = 'auto';
-    element.style.height = `${Math.min(element.scrollHeight, 144)}px`;
-  };
-
-  function updateInput(next: string) {
-    input.current = { value: next, revision: input.current.revision + 1 };
-    setValue(next);
-  }
-
-  function resizeAfterRender() {
+  const resizeAfterRender = useCallback(() => {
     requestAnimationFrame(() => {
       if (textareaRef.current) resizeTextarea(textareaRef.current);
     });
+  }, []);
+
+  const storageKey = draftKey && `support:reply:${draftKey}`;
+  useLayoutEffect(() => {
+    if (!storageKey) return;
+    let saved: string | null;
+    try {
+      saved = sessionStorage.getItem(storageKey);
+    } catch { return; }
+    if (!saved) return;
+    const frame = requestAnimationFrame(() => {
+      if (input.current.revision !== 0 || !textareaRef.current) return;
+      const text = saved.slice(0, textareaRef.current.maxLength);
+      input.current = { value: text, revision: 1 };
+      setValue(text);
+      resizeAfterRender();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [storageKey, resizeAfterRender]);
+
+  function updateInput(next: string) {
+    if (storageKey) {
+      try {
+        if (next) sessionStorage.setItem(storageKey, next);
+        else sessionStorage.removeItem(storageKey);
+      } catch { /* The editor remains usable when storage is disabled. */ }
+    }
+    input.current = { value: next, revision: input.current.revision + 1 };
+    setValue(next);
   }
 
   const handleChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
@@ -100,6 +140,19 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
   return (
     <>
       <div className="composer-extras">
+        {connectionNotice && <p className="connection-notice" role="status">{connectionNotice}</p>}
+        {orderSubject && !readOnlyReason && !value && (
+          <div className="quick-replies" role="group" aria-label="Быстрые ответы">
+            {orderReplies(orderSubject).map(([label, text]) => (
+              <button type="button" key={label} onClick={() => {
+                updateInput(text);
+                setNotice('');
+                textareaRef.current?.focus();
+                resizeAfterRender();
+              }}>{label}</button>
+            ))}
+          </div>
+        )}
         {!readOnlyReason && draftNotice && (
           <div className="ai-draft-empty flex flex-wrap items-center gap-2">
             <span role="status">{draftNotice}</span>
@@ -127,10 +180,12 @@ export function MessageComposer({ draft, draftNotice, onRefreshDraft, readOnlyRe
       <div className="composer-capsule">
         <textarea
           ref={textareaRef}
+          name="message"
+          autoComplete="off"
           aria-label="Сообщение"
           rows={1}
           maxLength={4000}
-          placeholder={readOnlyReason ?? 'Введите сообщение…'}
+          placeholder={readOnlyReason ?? 'Написать сообщение'}
           disabled={Boolean(readOnlyReason)}
           aria-describedby={noticeId}
           value={value}

@@ -1,11 +1,10 @@
 import Link from 'next/link';
 import { getServerSession } from '../entities/session/api/get-me.server';
-import { sessionHome } from '../entities/session/model/session-home';
 import { EmptyState } from '../shared/ui/empty-state';
 
 export default async function NotFound() {
   const user = await getServerSession();
-  const href = user ? sessionHome(user.role) : '/login';
+  const href = user ? user.role === 'agent' ? '/desk' : '/tickets' : '/login';
   const label = user ? 'К рабочему списку' : 'Войти';
   return (
     <div className="page-frame max-w-xl">

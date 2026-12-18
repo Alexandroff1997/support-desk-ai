@@ -142,9 +142,7 @@ test('short touch viewport keeps the multiline reply available across resize and
   const field = page.getByRole('textbox', { name: 'Сообщение' });
   const reply = 'Длинная строка текста\n'.repeat(12);
   await field.fill(reply);
-  await page.getByRole('button', { name: 'Открыть меню' }).click();
   await setTheme(page, 'dark');
-  await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 1280, height: 784 });
   await expect(field).toHaveValue(reply);
   await page.setViewportSize({ width: 390, height: 450 });
@@ -158,11 +156,12 @@ test('customer view hides assistant access and operator queue keeps its table', 
   await page.getByLabel('Электронная почта').fill('customer1@example.test');
   await page.getByLabel('Пароль').fill('SupportDeskDemo123!');
   await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page).toHaveURL(/\/tickets$/);
+  await expect(page).toHaveURL(/\/help$/);
   await page.goto(operatorChat);
   await expect(page.getByText('ИИ-черновик')).toHaveCount(0);
   await expect(page.getByRole('article').first()).toHaveAccessibleName(/^Клиент,/);
-  await page.getByRole('complementary', { name: 'Навигация по диалогам' }).getByRole('button', { name: 'Выйти' }).click();
+  await page.getByRole('button', { name: 'Профиль и настройки' }).click();
+  await page.getByRole('dialog', { name: 'Профиль и настройки' }).getByRole('button', { name: 'Выйти' }).click();
   await expect(page).toHaveURL(/\/login$/);
   await loginAsAgent(page);
   await page.goto('/desk');
@@ -288,15 +287,16 @@ test('short screens keep the last message readable while editing below expanded 
   }
 });
 
-test('the mobile menu fits beside the brand and controls at 320px', async ({ page }) => {
+test('the mobile recent-ticket menu opens at 320px', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await loginAsAgent(page);
   await page.goto(operatorChat);
-  const menu = await page.getByRole('button', { name: 'Открыть меню' }).boundingBox();
-  const brand = await page.getByRole('link', { name: 'Support Desk AI' }).boundingBox();
-  expect(Math.abs(menu!.y - brand!.y)).toBeLessThan(4);
-  await page.getByRole('button', { name: 'Открыть меню' }).click();
-  await expect(page.getByRole('dialog').getByRole('button', { name: 'Системная тема' })).toBeVisible();
+  const menu = page.getByRole('button', { name: 'Открыть меню' });
+  const brand = page.getByRole('link', { name: 'Рядом' });
+  expect(Math.abs((await menu.boundingBox())!.y - (await brand.boundingBox())!.y)).toBeLessThan(4);
+  await menu.click();
+  await expect(page.getByRole('dialog', { name: 'Меню' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Меню' }).getByRole('searchbox', { name: 'Поиск по недавним заявкам' })).toBeVisible();
 });
 
 test('keyboard users can skip recent tickets and see focus on the reply capsule', async ({ page }) => {
@@ -320,6 +320,9 @@ test('form fields, ticket links and bot actions keep a 44px touch target', async
   await page.getByLabel('Электронная почта').fill('customer1@example.test');
   await page.getByLabel('Пароль').fill('SupportDeskDemo123!');
   await page.getByRole('button', { name: 'Войти' }).click();
+  await expect(page).toHaveURL(/\/help$/);
+  await expect(page.getByRole('heading', { name: /Чем помочь/ })).toBeVisible();
+  await page.goto('/tickets');
   await expect(page.getByRole('table').getByRole('link').first()).toBeVisible();
   expect.soft(await height('table a')).toBeGreaterThanOrEqual(44);
   await page.setViewportSize({ width: 320, height: 568 });

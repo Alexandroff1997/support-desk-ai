@@ -1,0 +1,74 @@
+.ticket-workspace {
+  display: grid;
+  grid-template-columns: clamp(314px, 29vw, 384px) minmax(0, 1fr);
+  gap: var(--support-gap);
+  width: min(1280px, 94%);
+  height: 100%;
+  min-height: 0;
+  margin-inline: auto;
+  padding-block: 24px;
+  background: var(--support-canvas);
+  color: var(--support-foreground);
+}
+.ticket-chat { min-width: 0; min-height: 0; }
+.chat-header-layer {
+  flex: none;
+  max-height: min(40%, calc(100% - var(--composer-overlay-height, 0px) - min(7rem, 26%)));
+  display: flex;
+  flex-direction: column;
+}
+.chat-heading { overflow: auto; scrollbar-width: thin; background: var(--support-surface); border-bottom: 1px solid var(--support-border); }
+.chat-title {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  padding: 20px var(--chat-gutter);
+  border-bottom: 1px solid var(--support-border);
+}
+.chat-title h1 { margin-right: auto; font-size: 22px; min-width: 0; }
+.chat-title a { display: none; }
+.chat-heading svg { width: 20px; height: 20px; flex: none; }
+.chat-heading-meta { display: grid; justify-items: end; gap: 4px; font-size: var(--support-small); }
+.order-summary { color: var(--support-muted); }
+.chat-heading-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 0 12px; padding: 0 var(--chat-gutter); }
+.ticket-description { flex: 1; min-width: fit-content; }
+.ticket-description[open] { flex-basis: 100%; min-width: 0; }
+.ticket-description summary { display: flex; align-items: center; gap: 8px; width: fit-content; min-height: 44px; list-style: none; font-size: var(--support-label); font-weight: 550; }
+.ticket-description summary::-webkit-details-marker { display: none; }
+.ticket-description summary:hover, .ticket-description[open] summary { color: var(--support-link); }
+.ticket-description summary svg { width: 16px; }
+.ticket-description[open] svg { transform: rotate(180deg); }
+.ticket-description p, .handoff-summary p { padding-bottom: 12px; white-space: pre-wrap; font-size: var(--support-label); }
+.ticket-description small { display: block; color: var(--support-muted); overflow-wrap: anywhere; padding-bottom: 8px; }
+.ticket-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding-block: 5px; }
+.ticket-actions > button { padding: 6px 12px; min-height: 38px; font-size: var(--support-label); }
+.ticket-actions .ticket-action--answer { background: var(--support-selection); color: var(--support-link); }
+.ticket-actions .ticket-action--close { color: var(--support-error); background: transparent; }
+.ticket-actions > button:enabled:hover { background: var(--support-hover); color: var(--support-link); }
+.handoff-summary { padding: 10px var(--chat-gutter) 0; background: var(--support-panel); }
+.handoff-summary > div { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; font-size: var(--support-small); }
+.handoff-summary svg { color: var(--support-link); }
+.handoff-summary span { color: var(--support-muted); }
+
+@media (max-height: 810px) {
+  .ticket-workspace { padding-block: 14px; }
+  .chat-title { padding-block: 12px; }
+}
+@media (max-width: 1060px) {
+  .ticket-workspace { width: 96%; grid-template-columns: 296px minmax(0, 1fr); }
+  .chat-title h1 { font-size: 19px; }
+}
+@media (max-width: 900px) {
+  .ticket-workspace { grid-template-columns: 270px minmax(0, 1fr); }
+  .ticket-actions > button { font-size: var(--support-small); padding-inline: 8px; }
+}
+@media (max-width: 760px) {
+  .ticket-workspace { display: flex; flex-direction: column; gap: 0; width: 100%; padding: 0; }
+  .ticket-chat { flex: 1; border-top: 1px solid var(--support-border); }
+  .chat-title { gap: 6px; padding: 9px var(--chat-gutter); }
+  .chat-title a { display: grid; place-items: center; flex: none; width: 44px; height: 44px; margin-left: -10px; }
+  .chat-title h1 { font-size: 17px; }
+  .chat-heading-meta { font-size: 12px; }
+  .ticket-actions { padding-top: 0; }
+  .ticket-actions > button { min-height: 44px; }
+}

@@ -23,10 +23,10 @@ export function MessageBubble({ message, outgoing, groupPosition, delivery, foot
     <article className={`bubble${bot ? ' bubble--bot' : ''}${system ? ' bubble--system' : ''}`} data-direction={outgoing ? 'outgoing' : 'incoming'} data-group-position={groupPosition}
       aria-label={`${bot ? 'ИИ-помощник' : system ? 'Система' : agent ? 'Оператор' : 'Клиент'}, ${time}`}>
       <div className="bubble-text">
-        {(groupPosition === 'last' || groupPosition === 'single') && (
-          <span className="bubble-avatar" aria-hidden="true"><Icon name={bot ? 'rabbit' : agent ? 'headset' : 'user'} /></span>
+        {!outgoing && !system && (groupPosition === 'last' || groupPosition === 'single') && (
+          <span className="bubble-avatar" aria-hidden="true"><Icon name={bot ? 'orbit' : 'user'} /></span>
         )}
-        {(bot || agent) && (groupPosition === 'first' || groupPosition === 'single') && (
+        {!outgoing && (bot || agent) && (groupPosition === 'first' || groupPosition === 'single') && (
           <span className="bubble-author">{bot ? 'ИИ-помощник' : 'Оператор'}</span>
         )}
         {system && <span className="bubble-author">Система</span>}

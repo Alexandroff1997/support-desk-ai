@@ -9,14 +9,16 @@ import {
   type CreateTicketRequest,
   type BotActionRequest,
   type TicketResolutionRequest,
+  type TicketListQuery,
 } from '@support-desk/contracts';
 import { browserClient } from '../../../shared/api/browser-client';
 import { ticketPath } from './endpoints';
 
 export type TicketScope = 'mine' | 'queue';
 
-export function listTickets(scope: TicketScope, cursor: string | null, signal?: AbortSignal) {
+export function listTickets(scope: TicketScope, cursor: string | null, signal?: AbortSignal, status?: TicketListQuery['status']) {
   const query = new URLSearchParams({ limit: '20' });
+  if (status) query.set('status', status);
   if (cursor) query.set('cursor', cursor);
   return browserClient(`/api/tickets/${scope}?${query}`, ticketListResponseSchema, { signal });
 }
@@ -37,10 +39,10 @@ export function getTicket(id: string, signal?: AbortSignal) {
   return browserClient(ticketPath(id), ticketSchema, { signal });
 }
 
-export function getTicketMessages(id: string, cursor: { beforeSeq: number } | { afterSeq: number }, signal: AbortSignal) {
+export function getTicketMessages(id: string, cursor: { beforeSeq: number } | { afterSeq: number } | null, signal: AbortSignal) {
   const query = new URLSearchParams({ limit: '30' });
-  if ('beforeSeq' in cursor) query.set('beforeSeq', String(cursor.beforeSeq));
-  else query.set('afterSeq', String(cursor.afterSeq));
+  if (cursor && 'beforeSeq' in cursor) query.set('beforeSeq', String(cursor.beforeSeq));
+  else if (cursor) query.set('afterSeq', String(cursor.afterSeq));
   return browserClient(`${ticketPath(id)}/messages?${query}`, messageHistoryResponseSchema, { signal });
 }
 

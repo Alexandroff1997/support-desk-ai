@@ -46,3 +46,28 @@ test('agent viewing a bot ticket cannot use customer confirmation actions', asyn
   await expect(page.getByRole('button', { name: 'Нет, не помогло' })).toBeDisabled();
   await expect(page.getByRole('button', { name: 'Позвать оператора' })).toBeDisabled();
 });
+
+test('desktop queue previews the first matching ticket and keeps the mobile list usable', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/login');
+  await page.getByLabel('Электронная почта').fill('agent1@example.test');
+  await page.getByLabel('Пароль').fill('SupportDeskDemo123!');
+  await page.getByRole('button', { name: 'Войти' }).click();
+  const list = page.getByRole('table', { name: 'Заявки' });
+  const first = list.getByRole('link').first();
+  const preview = page.getByRole('region', { name: 'Просмотр заявки' });
+  await expect(first).toBeVisible();
+  await expect(preview.getByRole('heading', { name: await first.innerText() })).toBeVisible();
+  await expect(preview.getByRole('button', { name: 'Взять в работу' })).toBeVisible();
+  expect((await list.boundingBox())!.width).toBeLessThan((await preview.boundingBox())!.width);
+  const search = page.getByRole('searchbox');
+  await search.fill('нет совпадений');
+  await expect(preview).toBeHidden();
+  await expect(page.getByText('Ничего не найдено')).toBeVisible();
+  await search.clear();
+  await expect(preview).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(preview).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Взять в работу' }).first()).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});

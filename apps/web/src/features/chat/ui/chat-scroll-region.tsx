@@ -34,32 +34,22 @@ export function ChatScrollRegion({ children, firstId, lastId, header, composer }
   useLayoutEffect(() => {
     const element = region.current!;
     const conversation = element.parentElement!;
-    let headerHeight = 0;
 
     function updateLayout() {
-      // Size the header against the actual reply panel before measuring the history insets.
+      // Leave room for history when the reply panel grows.
       const height = `${composerLayer.current?.getBoundingClientRect().height ?? 0}px`;
       if (conversation.style.getPropertyValue('--composer-overlay-height') !== height) {
         conversation.style.setProperty('--composer-overlay-height', height);
       }
-      const nextHeaderHeight = headerLayer.current?.getBoundingClientRect().height ?? 0;
-      const headerChange = nextHeaderHeight - headerHeight;
-      const scrollTop = element.scrollTop;
-      if (headerChange) {
-        headerHeight = nextHeaderHeight;
-        element.style.setProperty('--chat-header-height', `${headerHeight}px`);
-      }
       measured.current = { width: element.clientWidth, height: element.clientHeight };
       if (measured.current.height && follow.current) {
         element.scrollTop = element.scrollHeight;
-      } else if (headerChange && scrollTop > 0) {
-        element.scrollTop = scrollTop + headerChange;
       }
       const first = element.querySelector<HTMLElement>('[data-message-id]');
       if (first && anchor.current) anchor.current.top = first.offsetTop;
     }
     updateLayout();
-    // Applying the composer inset can resize the observed header. Write outside the delivery cycle.
+    // Resizing the composer can resize the observed header. Write outside the delivery cycle.
     let frame: number | undefined;
     const observer = new ResizeObserver(() => {
       if (frame !== undefined) return;
@@ -78,7 +68,7 @@ export function ChatScrollRegion({ children, firstId, lastId, header, composer }
   }, []);
 
   return (
-    <div className="conversation workspace-pattern" tabIndex={-1}>
+    <div className="conversation" tabIndex={-1}>
       {header && <div ref={headerLayer} className="chat-header-layer">{header}</div>}
       <div ref={region} id="ticket-history" role="region" aria-label="История переписки" tabIndex={0} className="chat-history"
         onScroll={({ currentTarget }) => {

@@ -1,0 +1,113 @@
+.ticket-dashboard { display: grid; align-content: start; gap: 18px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.ticket-dashboard__tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.ticket-dashboard__filters { display: flex; flex-wrap: wrap; gap: 5px; }
+.ticket-dashboard__filters button { min-height: 40px; padding: 8px 13px; border: 1px solid transparent; border-radius: 999px; color: var(--support-muted); font-size: 14px; font-weight: 550; cursor: pointer; }
+.ticket-dashboard__filters button:hover { background: var(--support-hover); color: var(--support-foreground); }
+.ticket-dashboard__filters button[aria-pressed="true"] { border-color: var(--support-border); background: var(--support-selection); color: var(--support-link); }
+.ticket-dashboard :is(a, button):focus-visible { outline: 2px solid var(--support-ring); outline-offset: 2px; }
+.ticket-dashboard [role="alert"] { margin: 0; }
+.ticket-dashboard table { border-collapse: collapse; }
+.ticket-dashboard thead { background: var(--support-panel); }
+.ticket-dashboard tbody tr { transition: background-color 120ms ease; }
+.ticket-dashboard tbody tr:hover { background: var(--support-hover); }
+@media (max-width: 40rem) {
+  .ticket-dashboard { gap: 14px; }
+  .ticket-dashboard__tools { align-items: stretch; }
+  .ticket-dashboard__filters { max-width: 100%; gap: 2px; }
+  .ticket-dashboard__filters button { padding: 6px 9px; }
+}
+@media (prefers-reduced-motion: reduce) { .ticket-dashboard tbody tr { transition: none; } }
+
+.dashboard-search { min-width: 0; flex: 1 1 190px; margin: 0; }
+.ticket-dashboard ul { grid-template-columns: minmax(0, 1fr); }
+.ticket-dashboard ul li + li { border-top: 1px solid var(--support-border); border-radius: 0; }
+.ticket-dashboard ul li > a { padding-inline: 8px; }
+.ticket-dashboard table { table-layout: fixed; }
+.ticket-dashboard table td a { max-width: 100%; }
+.ticket-dashboard table button { color: var(--support-link); background: var(--support-selection); }
+.ticket-dashboard table button:hover { color: white; background: var(--support-action); }
+@media (max-width: 760px) { .dashboard-search input { font-size: 1rem; } }
+
+.operator-desk {
+  display: grid;
+  grid-template-columns: clamp(314px, 29vw, 384px) minmax(0, 1fr);
+  gap: var(--support-gap);
+  width: min(1280px, 94%);
+  height: calc(100dvh - min(72px, var(--support-header-height)) - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  min-height: 390px;
+  margin-inline: auto;
+  padding-block: 24px;
+}
+.operator-desk .ticket-dashboard, .desk-preview {
+  min-height: 0;
+  background: var(--support-surface);
+  border-radius: var(--support-radius);
+}
+.operator-desk .ticket-dashboard { padding: 16px 10px 12px; overflow-y: auto; scrollbar-width: thin; gap: 12px; }
+.desk-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-inline: 12px; }
+.desk-title h1 { font-size: clamp(20px, 1.8vw, var(--support-title)); }
+.desk-title button { border-radius: 50%; padding: 0; }
+.operator-desk .desk-tabs, .operator-desk .ticket-dashboard__tools { margin: 0 12px; }
+.operator-desk .ticket-dashboard__filters { gap: 2px; }
+.operator-desk .ticket-dashboard__filters button { font-size: var(--support-small); padding-inline: 8px; }
+.operator-desk table { border-collapse: separate; border-spacing: 0 3px; }
+.operator-desk thead { clip-path: inset(50%); position: absolute; width: 1px; height: 1px; overflow: hidden; }
+.operator-desk tbody tr {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  padding: 10px 12px 15px;
+  border: none;
+  border-radius: 17px;
+}
+.operator-desk tbody tr:first-child { background: var(--support-selection); }
+.operator-desk tbody td { padding: 0; min-width: 0; }
+.operator-desk tbody td:first-child a { gap: 12px; font-size: var(--support-body); }
+.operator-desk tbody tr:first-child a { color: var(--support-link); }
+.operator-desk tbody td:first-child svg {
+  background: var(--support-panel);
+  border-radius: 50%;
+  color: var(--support-muted);
+  width: 40px;
+  height: 40px;
+  padding: 10px;
+}
+.operator-desk tbody td:nth-child(2) { grid-column: 1; padding-left: 52px; }
+.operator-desk tbody td:nth-child(3) { grid-column: 2; grid-row: 1 / 3; }
+.operator-desk tbody button { padding: 0; border-radius: 50%; background: var(--support-surface); }
+.operator-desk tbody button span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+.desk-preview { display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+.desk-preview > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px var(--support-gutter);
+  gap: 12px;
+  max-height: 35%;
+  overflow: auto;
+  border-bottom: 1px solid var(--support-border);
+}
+.desk-preview h2 { font-size: 22px; }
+.desk-preview header p { color: var(--support-muted); margin-top: 4px; font-size: var(--support-label); }
+.desk-preview .conversation { flex: 1; }
+.desk-description { white-space: pre-wrap; font-size: var(--support-body); background: var(--support-panel); padding: 12px 16px; max-width: 80%; width: fit-content; border-radius: 19px 19px 19px 5px; }
+.desk-preview footer { padding: 12px var(--support-gutter) 24px; }
+.desk-preview footer .app-action { width: 100%; min-height: 52px; }
+@media (max-height: 810px) {
+  .operator-desk { padding-block: 14px; }
+}
+@media (min-width: 768px) and (max-width: 1060px) {
+  .operator-desk { width: 96%; grid-template-columns: 296px minmax(0, 1fr); }
+  .desk-tabs a { font-size: var(--support-small); }
+  .operator-desk tbody td:first-child svg { display: none; }
+  .operator-desk tbody td:nth-child(2) { padding-left: 0; }
+}
+@media (max-width: 767px) {
+  .app-main:has(.operator-desk) { background: var(--support-surface); }
+  .operator-desk { display: block; width: 100%; height: auto; padding: 0; border-top: 1px solid var(--support-border); }
+  .operator-desk .ticket-dashboard { padding: 15px 4px; }
+  .operator-desk .desk-tabs a { min-height: 44px; }
+  .desk-title h1 { font-size: 24px; }
+  .operator-desk li button { width: 100%; }
+  .desk-preview { display: none; }
+}

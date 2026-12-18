@@ -93,3 +93,13 @@ test('closure while sending preserves the rejected reply and disables further in
   await expect(page.getByRole('status').filter({ hasText: 'Заявка изменилась.' })).toContainText('Текст сообщения сохранён.');
   await expect(page.getByRole('button', { name: 'Отправить сообщение' })).toBeDisabled();
 });
+
+test('a ticket keeps its unsent reply when leaving the conversation and returning', async ({ page }) => {
+  await openConversation(page);
+  const field = page.getByRole('textbox', { name: 'Сообщение' });
+  await field.fill('Черновик, который нужно сохранить');
+  await page.getByRole('link', { name: 'Назначенные мне' }).click();
+  await expect(page.getByRole('heading', { name: 'Назначенные мне' })).toBeVisible();
+  await page.goto(ticketPath);
+  await expect(page.getByRole('textbox', { name: 'Сообщение' })).toHaveValue('Черновик, который нужно сохранить');
+});
