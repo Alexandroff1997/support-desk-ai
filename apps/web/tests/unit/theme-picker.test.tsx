@@ -26,7 +26,7 @@ describe('parseTheme', () => {
 
 it('updates the selected theme, document attribute, and persistent cookie', async () => {
   const user = userEvent.setup();
-  render(<ThemePicker initialTheme="system" />);
+  render(<ThemePicker quick initialTheme="system" />);
 
   const picker = screen.getByRole('button', { name: 'Тёмная тема' });
   await user.click(picker);
@@ -46,7 +46,7 @@ it('marks the cookie Secure on HTTPS', async () => {
 
   try {
     const user = userEvent.setup();
-    render(<ThemePicker initialTheme="light" />);
+    render(<ThemePicker quick initialTheme="light" />);
     await user.click(screen.getByRole('button', { name: 'Тёмная тема' }));
 
     expect(cookieSetter).toHaveBeenCalledWith(
@@ -60,7 +60,7 @@ it('marks the cookie Secure on HTTPS', async () => {
 
 it('keeps the selected theme synchronized across navigation controls', async () => {
   const user = userEvent.setup();
-  render(<><ThemePicker initialTheme="system" /><ThemePicker initialTheme="system" /></>);
+  render(<><ThemePicker quick initialTheme="system" /><ThemePicker quick initialTheme="system" /></>);
   const [first, second] = screen.getAllByRole('button', { name: 'Тёмная тема' });
   await user.click(first);
   expect(second).toHaveAttribute('aria-pressed', 'true');
@@ -76,11 +76,35 @@ it('switches a dark system preference to light on the first click', async () => 
     removeEventListener: vi.fn(),
   })));
   const user = userEvent.setup();
-  render(<ThemePicker initialTheme="system" />);
+  render(<ThemePicker quick initialTheme="system" />);
   const toggle = screen.getByRole('button', { name: 'Тёмная тема' });
   expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await user.click(toggle);
   expect(document.documentElement).toHaveAttribute('data-theme', 'light');
   expect(toggle).toHaveAttribute('aria-pressed', 'false');
   expect(document.cookie).toContain('theme=light');
+});
+
+it('restores the system theme and fixes the effective theme when system mode is turned off', async () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({
+    matches: true,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  })));
+  const user = userEvent.setup();
+  render(<ThemePicker initialTheme="light" />);
+
+  const systemToggle = screen.getByRole('button', { name: 'Системная тема' });
+  expect(systemToggle).toHaveAttribute('title', 'Следовать системной теме');
+  await user.click(systemToggle);
+
+  expect(systemToggle).toHaveAttribute('aria-pressed', 'true');
+  expect(document.documentElement).toHaveAttribute('data-theme', 'system');
+  expect(document.cookie).toContain('theme=system');
+
+  await user.click(systemToggle);
+
+  expect(systemToggle).toHaveAttribute('aria-pressed', 'false');
+  expect(document.documentElement).toHaveAttribute('data-theme', 'dark');
+  expect(document.cookie).toContain('theme=dark');
 });

@@ -1,0 +1,9 @@
+.page { width: min(480px, 94%); margin: 24px auto; padding: 28px; border-radius: 26px; background: var(--support-surface); }
+.heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+.heading h1 { font-size: var(--support-title); }
+.back { display: grid; flex: none; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--support-panel); }
+.back:hover { color: var(--support-link); }
+@media (max-width: 760px) {
+  .page { padding: 20px; margin-block: 12px; }
+  .heading h1 { font-size: 21px; }
+}

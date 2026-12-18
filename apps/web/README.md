@@ -1,35 +1,43 @@
 # Web
 
-Интерфейс клиента и оператора на Next.js. После [подготовки API](../../README.md#локальный-запуск) выполните `pnpm dev:web` из корня и откройте [localhost:3000](http://localhost:3000). Стартовая страница зависит от сессии.
+После [запуска API](../../README.md#локальный-запуск) выполните `pnpm dev:web` из корня и откройте [localhost:3000](http://localhost:3000).
 
-| Кто | Куда попадает | Доступные действия |
-| --- | --- | --- |
-| Гость | `/login` | Вход по email и паролю |
-| Клиент | `/tickets` | Свои заявки, создание через `/tickets/new` |
-| Оператор | `/desk` | Очередь и назначенные заявки в `/desk?scope=mine` |
-| Обе роли | `/tickets/[id]` | Диалог и действия по заявке с учётом прав. Черновики видны только оператору |
+| Пользователь | Страницы |
+| --- | --- |
+| Гость | `/login` — вход по email и паролю |
+| Клиент | `/help` — частые вопросы и две последние заявки, `/tickets` — все свои заявки, `/tickets/new` — новая заявка |
+| Оператор | `/desk` — очередь, `/desk?scope=mine` — назначенные заявки |
+| Обе роли | `/tickets/[id]` — диалог. Черновики ИИ видит только оператор |
+
+## Поиск и оформление
+
+- На `/help` клавиша `/` переводит фокус в поиск, Enter открывает первый найденный ответ. Сверяйте [ответы](src/widgets/help-home/help-home.tsx) с [правилами поддержки](../assistant-worker/src/modules/assistant-worker/knowledge/index-policies.ts).
+- Поиск по теме и номеру заказа охватывает загруженные заявки, фильтр по статусу — все страницы. В очереди видны открытые заявки без назначения. На широком экране справа показана первая найденная заявка.
+- В шапке переключаются светлая и тёмная темы, в профиле доступны системная тема и снег. Сервер читает тему из cookie. [Палитры](src/shared/styles/tokens.css) · [Лицензия локального шрифта Onest](public/fonts/LICENSE)
+
+## Работа в диалоге
+
+- Ссылка «К переписке» пропускает список заявок. Escape закрывает меню или черновик. На узком экране меню открывает недавние диалоги, стрелка у темы — весь список.
+- Оператор может вставить черновик у курсора, заменить выделение или весь ответ. Сообщение отправляется отдельно.
+- Незавершённый ответ и [очередь отправки](src/features/chat/model/ticket-outbox.ts) хранятся в `sessionStorage` для каждой пары «пользователь — заявка». В той же вкладке текст восстанавливается после перезагрузки и при возврате в диалог.
 
 ## Как запрос доходит до API
 
-| Откуда идёт запрос | Маршрут |
-| --- | --- |
-| Серверный рендеринг | [HTTP-клиент](src/shared/api/server-client.ts) передаёт cookie `sid` напрямую в API |
-| Браузер локально | [Прокси Next.js](src/app/api/%5B...path%5D/route.ts) разрешает только заданные пары метода и пути |
-| [Socket.IO](src/entities/session/model/socket-provider.tsx) | WebSocket через прокси из [next.config.ts](next.config.ts) |
-| Браузер в production | [Caddy](../../infra/caddy/Caddyfile) направляет API и Socket.IO в `api:3001`, страницы — в `web:3000` |
+Если адрес [Support API](../support-api/README.md) отличается от `http://127.0.0.1:3001`, экспортируйте `WEB_API_ORIGIN` до сборки и запуска.
 
-Перед сборкой и запуском экспортируйте `WEB_API_ORIGIN`, если адрес API отличается от `http://127.0.0.1:3001`.
+- [Серверный клиент](src/shared/api/server-client.ts) передаёт cookie `sid` напрямую в API.
+- Локально браузер использует [прокси Next.js](src/app/api/%5B...path%5D/route.ts) для HTTP и [настройки WebSocket](next.config.ts) для Socket.IO.
+- В production [Caddy](../../infra/caddy/Caddyfile) направляет API и Socket.IO в `api:3001`, страницы — в `web:3000`.
 
 ## Диагностика
 
-- **`404` на 3000 при успешном запросе на 3001.** Проверьте список маршрутов прокси. Например, он разрешает `GET /api/tickets/mine`, но не `GET /api/tickets`.
-- **Пропуски после переподключения.** Проверьте подписку и загрузку [истории](src/features/chat/model/use-ticket-history.ts) с `afterSeq`. Нумерация `seq` своя у каждой заявки.
-- **Дубли.** [Очередь отправки](src/features/chat/model/ticket-outbox.ts) хранится в `sessionStorage` для пары «автор — заявка». При повторе сохраняйте `clientMessageId`.
-- **Устаревший черновик.** Сверьте [объединение REST и событий](src/features/chat/model/use-ticket-draft.ts) с [правилами Socket.IO](../../packages/contracts/README.md#socketio).
+- **`404` только на порту 3000** — проверьте, разрешены ли метод и путь в прокси.
+- **Пропуски или дубли** — проверьте [загрузку истории](src/features/chat/model/use-ticket-history.ts) с `afterSeq` и повторную отправку с тем же `clientMessageId`.
+- **Устаревший черновик** — сверьте [обработку событий](src/features/chat/model/use-ticket-draft.ts) с [правилами Socket.IO](../../packages/contracts/README.md#socketio).
 
 ## Проверки
 
-Для Vitest и [Playwright](playwright.config.ts) с [тестовым API](tests/fake-api.mjs) освободите порты 3100 и 3101. Запустите проверки из корня проекта.
+Для Vitest и [Playwright](playwright.config.ts) с [тестовым API](tests/fake-api.mjs) освободите порты 3100 и 3101.
 
 ```bash
 pnpm --filter @support-desk/contracts run build
@@ -39,15 +47,6 @@ WEB_API_ORIGIN=http://127.0.0.1:3101 pnpm --filter @support-desk/web run build
 pnpm --filter @support-desk/web run test:browser
 ```
 
-`test:browser` сам запускает standalone-сборку и тестовый API. Для ручного запуска web с тем же `WEB_API_ORIGIN` используйте `pnpm --filter @support-desk/web exec node scripts/start-standalone.mjs`.
+[Тесты с настоящим API](playwright.session.config.ts) запускайте на [одноразовом стенде](../../CONTRIBUTING.md#интеграционный-стенд). Начните с `test:session` и `test:tickets`. Для `test:chat` и `test:release` задайте `PLAYWRIGHT_KAFKA_BROKERS`. Перед `test:release` проиндексируйте статьи в режиме `fixture`.
 
-Для [проверок с NestJS](playwright.session.config.ts) подготовьте [изолированный стенд](../../CONTRIBUTING.md#интеграционный-стенд) и выполните `pnpm --filter @support-desk/web run <script>`.
-
-| Скрипт | Сценарий |
-| --- | --- |
-| `test:session` | Вход, выход и доступ по ролям |
-| `test:tickets` | Создание и обработка заявки |
-| `test:chat` | История, переподключение и повторы с `PLAYWRIGHT_KAFKA_BROKERS` |
-| `test:release` | Полный цикл с Kafka и worker в режиме `fixture` на 3102. Нужны `PLAYWRIGHT_KAFKA_BROKERS` и проиндексированные статьи |
-
-> Перед локальным `test:release` выполните `unset PLAYWRIGHT_RELEASE_ORIGIN`. Если адрес задан, Playwright пропустит запуск локальных серверов и изменит данные указанного стенда.
+> Перед локальным `test:release` выполните `unset PLAYWRIGHT_RELEASE_ORIGIN`, иначе тест изменит данные указанного стенда.

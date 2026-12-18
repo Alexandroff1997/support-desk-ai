@@ -1,33 +1,27 @@
 import { render, screen, within } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
-import { SnowProvider } from '../../src/features/appearance/ui/snow-provider';
 import { WorkspaceNavigation } from '../../src/widgets/ticket-workspace/workspace-navigation';
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/tickets/11111111-1111-4111-8111-111111111111' }));
 
-it('shows one unambiguous list destination and does not mark it current on a ticket', () => {
+it('provides a mobile list menu and does not mark its destination current on a ticket', () => {
   render(<WorkspaceNavigation
     ticketList={<div />}
     listLink={{ href: '/tickets', label: 'Мои заявки' }}
-    theme="light"
-    sessionAction={<button>Выйти</button>}
-  />, { wrapper: SnowProvider });
+  />);
 
-  const rail = within(screen.getByRole('navigation', { name: 'Основная навигация' }));
-  expect(rail.getAllByRole('link')).toHaveLength(1);
-  expect(rail.getByRole('link', { name: 'Мои заявки' })).not.toHaveAttribute('aria-current');
+  expect(screen.getByRole('button', { name: 'Открыть меню' })).toBeVisible();
+  expect(within(screen.getByRole('complementary', { name: 'Навигация по диалогам' })).getByRole('link', { name: 'Мои заявки' })).not.toHaveAttribute('aria-current');
 });
 
-it('links both brands to the home route and keeps the assigned list as its own destination', () => {
+it('keeps the assigned list as its own destination without duplicating account controls', () => {
   render(<WorkspaceNavigation
     ticketList={<div />}
     listLink={{ href: '/desk?scope=mine', label: 'Назначенные мне' }}
-    theme="light"
-    sessionAction={<button>Выйти</button>}
-  />, { wrapper: SnowProvider });
+    isOperator
+  />);
 
-  const brands = screen.getAllByRole('link', { name: 'Support Desk AI' });
-  expect(brands).toHaveLength(2);
-  for (const brand of brands) expect(brand).toHaveAttribute('href', '/');
-  expect(screen.getByRole('link', { name: 'Назначенные мне' })).toHaveAttribute('href', '/desk?scope=mine');
+  expect(within(screen.getByRole('complementary', { name: 'Навигация по диалогам' })).getByRole('link', { name: 'Назначенные мне' })).toHaveAttribute('href', '/desk?scope=mine');
+  expect(screen.queryByRole('button', { name: 'Настройки' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Выйти' })).not.toBeInTheDocument();
 });

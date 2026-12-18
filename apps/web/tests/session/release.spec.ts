@@ -19,7 +19,7 @@ async function expectNoHydrationErrors(errors: string[]) {
 
 async function expectA11yClean(page: Page) {
   const results = await new AxeBuilder({ page }).analyze();
-  expect(results.violations.map(({ id, impact, description }) => ({ id, impact, description }))).toEqual([]);
+  expect(results.violations.map(({ id, impact, nodes }) => ({ id, impact, targets: nodes.map(node => node.target) }))).toEqual([]);
 }
 
 test('FE07/08: customer and operator complete an AI-assisted return reply', async ({ browser, baseURL }, testInfo) => {
@@ -58,7 +58,7 @@ test('FE07/08: customer and operator complete an AI-assisted return reply', asyn
       signIn(customer, 'customer1@example.test'),
       signIn(agent, 'agent1@example.test'),
     ]);
-    await expect(customer).toHaveURL(/\/tickets$/);
+    await expect(customer).toHaveURL(/\/help$/);
     await expect(agent).toHaveURL(/\/desk$/);
 
     const subject = 'Возврат заказа №1042';
@@ -110,7 +110,7 @@ test('FE07/08: customer and operator complete an AI-assisted return reply', asyn
     await expect(mobileDraftDialog).toBeVisible();
     await expect(mobileDraftDialog.getByText(sourceTitle, { exact: true })).toBeVisible();
     await expect(mobileDraftDialog.locator('details').getByText(/Неиспользованный товар можно вернуть/)).toBeVisible();
-    await expect(mobileDraftDialog.getByText('Категория заявки: Orders')).toBeVisible();
+    await expect(mobileDraftDialog.getByText('Категория заявки: Заказы')).toBeVisible();
     const boxes = await mobileDraftDialog.locator('header, .ai-draft__text, details, .ai-draft__actions')
       .evaluateAll((elements) => elements.map((element) => {
         const { top, bottom } = element.getBoundingClientRect();

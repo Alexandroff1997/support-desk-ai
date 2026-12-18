@@ -1,41 +1,42 @@
 @import 'tailwindcss';
 @import '../shared/styles/tokens.css';
+@import '../widgets/app-header/header.css';
 @import '../widgets/ticket-workspace/workspace.css';
 @import '../features/appearance/ui/snow.css';
 
 @layer base {
-  html {
-    font-family: var(--support-font);
-    font-size: 15px;
-    -webkit-font-smoothing: antialiased;
-  }
-
+  html { font-family: var(--support-font); -webkit-font-smoothing: antialiased; }
   body {
     display: flex;
     flex-direction: column;
     min-block-size: 100dvh;
     background: var(--support-canvas);
     color: var(--support-foreground);
-    font-size: 1rem;
+    font-weight: 450;
+    line-height: 1.45;
   }
-
-  input, textarea, select {
-    font-size: 16px;
+  input, textarea, select { font-size: 1rem; min-width: 0; min-height: var(--support-control-height); }
+  button, a, summary { cursor: pointer; touch-action: manipulation; transition: opacity var(--support-duration); }
+  button:enabled:active, a:active { opacity: var(--support-active-opacity); }
+  button:disabled { cursor: not-allowed; }
+  h1, h2, h3 { line-height: 1.15; letter-spacing: -.035em; font-weight: 690; text-wrap: balance; }
+  h1, h2, h3, p, dd { overflow-wrap: anywhere; }
+  time { font-variant-numeric: tabular-nums; }
+  :focus-visible { outline: 2px solid var(--support-ring); outline-offset: 2px; }
+  dialog {
+    margin: auto;
+    max-height: 92dvh;
+    overscroll-behavior: contain;
+    color: var(--support-foreground);
+    background-color: var(--support-surface);
+    border-radius: 26px;
+    box-shadow: var(--support-shadow);
   }
-
-  :focus-visible {
-    outline: 2px solid var(--support-action);
-    outline-offset: 3px;
+  dialog::backdrop { background: var(--support-overlay); backdrop-filter: blur(3px); }
+  body:has(dialog[open]) { overflow: hidden; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition-duration: 0s !important; scroll-behavior: auto !important; }
   }
-
-  dialog::backdrop {
-    background: var(--support-overlay);
-  }
-}
-
-@utility content-container {
-  width: min(100% - 2rem, 112rem);
-  margin-inline: auto;
 }
 
 @utility page-frame {
@@ -43,132 +44,70 @@
   margin-inline: auto;
   padding-block: clamp(1rem, 4vw, 3rem);
 }
-
 @utility app-panel {
-  border: 1px solid var(--support-border);
   border-radius: var(--support-radius);
   background-color: var(--support-surface);
 }
-
 @utility page-heading {
-  border-radius: var(--support-radius);
-  background-color: var(--support-panel);
-  padding: 0.85rem clamp(1rem, 2.4vw, 1.5rem);
-  font-size: clamp(1.5rem, 2.6vw, 2rem);
-  font-weight: 600;
-  line-height: 1.18;
-  letter-spacing: -0.025em;
-  overflow-wrap: anywhere;
+  font-size: clamp(1.375rem, 2.6vw, 1.75rem);
+  font-weight: 690;
+  letter-spacing: -.035em;
 }
-
 @utility app-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0.5rem 1rem;
+  gap: 8px;
+  min-height: var(--support-control-height);
+  min-width: var(--support-control-height);
+  padding: .5rem 1rem;
   border: 1px solid transparent;
-  border-radius: 999px;
-  font-size: 0.9375rem;
-  font-weight: 600;
+  border-radius: var(--support-control-radius);
+  font-size: var(--support-body);
+  font-weight: 560;
+  line-height: 1.28;
+  overflow-wrap: anywhere;
 }
-
 @layer components {
-  .app-main {
-    flex: 1 1 auto;
-    min-inline-size: 0;
-  }
-
-  body:has(.ticket-workspace) {
-    block-size: 100dvh;
-  }
-
-  .app-main:has(.ticket-workspace) {
-    flex-basis: 0;
-    min-block-size: 0;
-  }
-
-  body:has(.ticket-workspace) > header {
-    display: none;
-  }
-
-  .app-main:has(.session-login) {
-    display: grid;
-  }
-
-  .app-brand {
-    display: flex;
-    align-items: center;
-    width: fit-content;
-    min-height: 44px;
-    gap: 10px;
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 1.2;
-    letter-spacing: -0.035em;
-    white-space: nowrap;
-  }
-
-  .app-brand svg { flex: none; width: 34px; height: 34px; color: var(--support-action); }
-
-  .workspace-pattern {
-    isolation: isolate;
-    position: relative;
-  }
-
-  .workspace-pattern::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: 0;
-    pointer-events: none;
-    background: var(--support-pattern);
-    mask: url('/chat-pattern.svg') 4px 0 / 370px 210px repeat;
-  }
-
-  .app-main:has(.ticket-workspace)::before {
-    display: none;
-  }
-
-  @media (max-width: 51.999rem) {
-    .workspace-pattern::before { mask-size: 290px 165px; }
-  }
+  .app-main { flex: 1 1 auto; min-inline-size: 0; padding-inline: env(safe-area-inset-left) env(safe-area-inset-right); }
+  .app-main:focus { outline: none; }
+  .app-main:has(.session-login) { display: grid; }
+  body:has(.ticket-workspace) { block-size: 100dvh; }
+  .app-main:has(.ticket-workspace) { flex-basis: 0; min-block-size: 0; }
+  .app-main:not(:has(.ticket-workspace)) { padding-bottom: env(safe-area-inset-bottom); }
+  .app-action:disabled { opacity: var(--support-disabled-opacity); }
+  .app-action.bg-action:focus-visible { outline-color: white; outline-offset: -5px; }
 }
 
-@layer components {
-  .appearance-controls {
-    display: flex;
-    flex: none;
-    align-items: center;
-    gap: 6px;
-  }
-
-  .appearance-button {
-    display: grid;
-    position: relative;
-    place-items: center;
-    flex: none;
-    width: 44px;
-    height: 44px;
-    border: 1px solid var(--support-control-border);
-    border-radius: 50%;
-    background: var(--support-surface);
-    color: var(--support-muted);
-    cursor: pointer;
-    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
-  }
-
-  .appearance-button:hover { background: var(--support-selection); color: var(--support-foreground); }
-  .appearance-button[aria-pressed=true] { color: var(--support-action); }
-  .appearance-button svg { grid-area: 1 / 1; width: 20px; height: 20px; }
-  .theme-toggle svg { transition: opacity 180ms ease, transform 240ms ease; }
-  .theme-toggle__sun { opacity: 1; transform: rotate(0) scale(1); }
-  .theme-toggle__moon { opacity: 0; transform: rotate(-45deg) scale(.6); }
-  .theme-toggle[aria-pressed=true] .theme-toggle__sun { opacity: 0; transform: rotate(45deg) scale(.6); }
-  .theme-toggle[aria-pressed=true] .theme-toggle__moon { opacity: 1; transform: rotate(0) scale(1); }
-
-  @media (prefers-reduced-motion: reduce) {
-    .appearance-button, .theme-toggle svg { transition: none; }
-  }
+body:has(.app-header[data-home=true]) { background: var(--support-surface); }
+.ticket-skeleton { color: var(--support-muted); padding: 14px; font-size: var(--support-label); }
+.ticket-skeleton::after {
+  content: '';
+  display: block;
+  width: 65%;
+  height: 12px;
+  margin: 20px 0 44px;
+  border-radius: 6px;
+  background: var(--support-border);
+  box-shadow: 0 26px var(--support-border);
 }
+
+.workspace-ticket-search, .dashboard-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 14px;
+  padding: 0 14px;
+  border-radius: var(--support-control-radius);
+  background: var(--support-panel);
+  color: var(--support-muted);
+}
+.workspace-ticket-search:focus-within, .dashboard-search:focus-within { outline: 2px solid var(--support-ring); }
+.workspace-ticket-search svg, .dashboard-search svg { width: 20px; height: 20px; flex: none; }
+.workspace-ticket-search input, .dashboard-search input { width: 100%; outline: 0; color: var(--support-foreground); font-size: var(--support-label); }
+.workspace-ticket-search input::placeholder, .dashboard-search input::placeholder { color: var(--support-muted); }
+
+.workspace-section-nav, .desk-tabs { display: flex; margin: 0 12px 12px; gap: 2px; padding: 4px; border-radius: 13px; background: var(--support-panel); }
+:is(.workspace-section-nav, .desk-tabs) a { display: flex; align-items: center; justify-content: center; flex: 1; min-height: 36px; border-radius: 10px; color: var(--support-muted); font-size: var(--support-label); font-weight: 550; text-align: center; }
+:is(.workspace-section-nav, .desk-tabs) a:hover { color: var(--support-link); }
+:is(.workspace-section-nav, .desk-tabs) a[aria-current] { color: var(--support-foreground); background: var(--support-surface); box-shadow: 0 1px 5px #23133814; }

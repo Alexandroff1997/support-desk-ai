@@ -18,7 +18,7 @@ async function createSignedInContext(browser: Browser, baseURL: string | undefin
 }
 
 async function createTicket(page: Page, subject: string) {
-  await page.getByRole('link', { name: 'Новая заявка' }).click();
+  await page.getByRole('link', { name: 'Написать в поддержку' }).click();
   await expect(page).toHaveURL(/\/tickets\/new$/);
   await page.getByRole('textbox', { name: 'Тема', exact: true }).fill(subject);
   await page.getByLabel('Описание').fill('Проверка доставки сообщения.');
@@ -56,7 +56,7 @@ test('keeps the next draft when the socket delivers before the delayed POST resp
   const frames = observeSocketMessages(customer.page, baseURL!);
 
   try {
-    await expect(customer.page).toHaveURL(/\/tickets$/);
+    await expect(customer.page).toHaveURL(/\/help$/);
     const ticketId = await createTicket(customer.page, `FE06 socket before HTTP ${Date.now()}`);
     await expect.poll(() => frames.some((frame) => frame.startsWith('43') && frame.includes('"ok":true') && frame.includes(ticketId))).toBe(true);
     await customer.page.route(`**/api/tickets/${ticketId}/messages`, async (route) => {
@@ -117,7 +117,7 @@ test('retries a committed POST with the same UUID before the delayed socket even
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'customer2@example.test');
-  await expect(page).toHaveURL(/\/tickets$/);
+  await expect(page).toHaveURL(/\/help$/);
   await setTheme(page, 'dark');
   const initialSync = page.waitForResponse((response) => {
     const url = new URL(response.url());

@@ -61,7 +61,7 @@ export function LoginForm({ onSignedIn }: LoginFormProps) {
 
   return (
     <form
-      className="space-y-5 px-1 pb-2 sm:px-2"
+      className="space-y-5"
       method="post"
       onSubmit={submit}
       noValidate
@@ -76,6 +76,7 @@ export function LoginForm({ onSignedIn }: LoginFormProps) {
           type="email"
           autoComplete="username"
           inputMode="email"
+          spellCheck={false}
           required
           aria-invalid={Boolean(errors.email)}
           aria-describedby={errors.email ? 'login-email-error' : undefined}

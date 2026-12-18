@@ -9,8 +9,6 @@ import { useTicketList } from '../../entities/ticket/model/use-ticket-list';
 import { useTicketDraft } from '../../features/chat/model/use-ticket-draft';
 import { messageKey, type OutgoingMessage } from '../../features/chat/model/message-history';
 import { useTicketHistory } from '../../features/chat/model/use-ticket-history';
-import { SignOutButton } from '../../features/sign-out/ui/sign-out-button';
-import type { Theme } from '../../features/appearance/model/theme-cookie';
 import { ApiError } from '../../shared/api/api-error';
 import { Button } from '../../shared/ui/button';
 import { Dialog } from '../../shared/ui/dialog';
@@ -23,7 +21,6 @@ type Props = {
   initialTicket: Ticket;
   initialHistory: MessageHistoryResponse;
   user: User;
-  theme: Theme;
 };
 
 const handoffReasonLabels: Record<BotHandoffReason, string> = {
@@ -37,7 +34,7 @@ const handoffReasonLabels: Record<BotHandoffReason, string> = {
   disabled: 'Автоматическая поддержка отключена',
 };
 
-export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme }: Props) {
+export function LiveTicketWorkspace({ initialTicket, initialHistory, user }: Props) {
   const id = initialTicket.id;
   const resolutionQuestionId = useId();
   const queryClient = useQueryClient();
@@ -59,10 +56,12 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
   const inFlight = useRef(new Set<string>());
   const [lastAttempt, setLastAttempt] = useState<string>();
   const [lastAccepted, setLastAccepted] = useState<string>();
-  const recent = useTicketList('mine');
-  const recentTickets = recent.data?.pages[0]?.items ?? [];
+  const [ticketSearch, setTicketSearch] = useState('');
   const operator = user.role === 'agent';
   const assignedHere = ticket.assigneeId === user.id;
+  const recent = useTicketList(operator && !assignedHere ? 'queue' : 'mine');
+  const recentTickets = recent.data?.pages.flatMap(page => page.items).filter(({ subject, orderNumber }) =>
+    `${subject} ${orderNumber ?? ''}`.toLocaleLowerCase('ru').includes(ticketSearch.trim().toLocaleLowerCase('ru'))) ?? [];
   const readOnlyReason = ticket.status === 'closed' ? 'Заявка закрыта.'
     : operator && !assignedHere ? 'Сообщения может отправлять назначенный оператор.' : undefined;
   const copilotTrigger = operator && !readOnlyReason ? findCopilotTrigger(history.messages) : undefined;
@@ -208,9 +207,9 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
     </div>
   );
   const botControls = activeBot && (
-    <div className="bot-controls" aria-label="Виртуальный помощник">
+    <div className="bot-controls" role="group" aria-label="Виртуальный помощник">
       <div className="bot-controls__identity">
-        <span className="bot-controls__avatar" aria-hidden="true"><Icon name="rabbit" /></span>
+        <span className="bot-controls__avatar" aria-hidden="true"><Icon name="orbit" /></span>
         <span>
           <strong>Виртуальный помощник</strong>
           <span className="bot-controls__state" role="status" aria-live="polite">
@@ -232,7 +231,7 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
   );
   const handoffSummary = operator && ticket.handoff && (
     <section className="handoff-summary" aria-label="Передача от ИИ-помощника">
-      <div><Icon name="rabbit" /><strong>Передано от ИИ-помощника</strong><span>{handoffReasonLabels[ticket.handoff.reason]}</span></div>
+      <div><Icon name="orbit" /><strong>Передано от ИИ-помощника</strong><span>{handoffReasonLabels[ticket.handoff.reason]}</span></div>
       <p>{ticket.handoff.summary}</p>
     </section>
   );
@@ -240,8 +239,10 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
   return (
     <TicketWorkspace
       ticket={ticket}
+      isOperator={operator}
+      ticketSearch={ticketSearch}
+      onTicketSearchChange={setTicketSearch}
       currentUserId={user.id}
-      theme={theme}
       messages={history.messages}
       outgoingMessages={history.outgoingMessages}
       onRetry={readOnlyReason ? undefined : retry}
@@ -264,13 +265,19 @@ export function LiveTicketWorkspace({ initialTicket, initialHistory, user, theme
         draft: draft.draft && { ...draft.draft, category },
         onSend: send,
         readOnlyReason,
+        connectionNotice: history.connectionNotice,
         deliveryNotice,
         deliveryNoticeKey: lastAttempt,
         onShowFailed: failedMessage ? showFailedMessage : undefined,
       }}
-      sessionAction={<SignOutButton />}
       newTicketHref={operator ? undefined : '/tickets/new'}
-      ticketList={<TicketList tickets={recentTickets} activeTicketId={id} ticketHref={(item) => `/tickets/${item.id}`} />}
+      ticketList={<>
+        {recent.isPending && <div role="status" className="ticket-skeleton">Загружаем заявки…</div>}
+        {recent.isError && <p role="alert">Не удалось загрузить заявки. <Button variant="secondary" onClick={() => void recent.refetch()}>Повторить</Button></p>}
+        {recent.isSuccess && !recentTickets.length && <p role="status" className="p-4 text-center text-sm text-muted">{ticketSearch ? 'Ничего не найдено' : 'Заявок пока нет'}</p>}
+        <TicketList tickets={recentTickets} activeTicketId={id} ticketHref={(item) => `/tickets/${item.id}`} />
+        {recent.hasNextPage && <Button variant="secondary" className="w-full" disabled={recent.isFetching} onClick={() => void recent.fetchNextPage()}>Показать ещё</Button>}
+      </>}
       listLink={operator
         ? { href: assignedHere ? '/desk?scope=mine' : '/desk', label: assignedHere ? 'Назначенные мне' : 'Очередь' }
         : { href: '/tickets', label: 'Мои заявки' }}

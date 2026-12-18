@@ -10,16 +10,12 @@ import { isUncertainMutation } from '../../../shared/api/api-error';
 import { Button } from '../../../shared/ui/button';
 import { Input } from '../../../shared/ui/input';
 import { ticketKeys } from '../../../entities/ticket/model/ticket-keys';
+import { categoryLabel } from '../../../entities/ticket/model/category-label';
 import { createTicket, listCategories, listOrders } from '../../../entities/ticket/api/tickets';
-
-const categoryLabels = new Map([
-  ['Orders', 'Заказы'],
-  ['Account', 'Аккаунт'],
-  ['Other', 'Другое'],
-]);
+import styles from './create-ticket-form.module.css';
 
 const orderDateFormatter = new Intl.DateTimeFormat('ru-RU', { dateStyle: 'short' });
-const selectClassName = 'min-h-11 w-full rounded-(--support-control-radius) border border-control-border bg-canvas px-4 py-2 text-foreground disabled:cursor-not-allowed disabled:bg-panel';
+const selectClassName = 'h-(--support-control-height) w-full rounded-(--support-control-radius) bg-panel px-4 py-2 text-foreground disabled:cursor-not-allowed disabled:bg-panel';
 
 function validationMessage(path: PropertyKey | undefined, code: string) {
   if (path === 'subject') {
@@ -76,8 +72,8 @@ export function CreateTicketForm({ userId }: { userId: string }) {
         await queryClient.invalidateQueries({ queryKey: ticketKeys.list('mine') });
         router.push(`/tickets/${ticket.id}`);
       } catch (error) {
-      if (isUncertainMutation(error)) {
-          setSubmitError('Сервис временно недоступен. Попробуйте создать заявку ещё раз.');
+        if (isUncertainMutation(error)) {
+          setSubmitError('Не удалось проверить, создана ли заявка. Повторите отправку с теми же данными.');
         } else {
           creationIntent.current = null;
           setSubmitError('Не удалось создать заявку. Попробуйте ещё раз.');
@@ -87,11 +83,12 @@ export function CreateTicketForm({ userId }: { userId: string }) {
   };
 
   return (
-    <form className="app-panel space-y-5 p-4 sm:p-6" method="post" onSubmit={submit} noValidate aria-busy={isSubmitting}>
+    <form className={styles.form} method="post" onSubmit={submit} noValidate aria-busy={isSubmitting}>
       <div className="space-y-2">
         <label className="block text-sm font-medium" htmlFor="ticket-subject">Тема</label>
         <Input
           id="ticket-subject"
+          placeholder="Например, где мой заказ?"
           maxLength={ticketSubjectMaxLength}
           required
           aria-invalid={Boolean(errors.subject)}
@@ -109,7 +106,8 @@ export function CreateTicketForm({ userId }: { userId: string }) {
         <label className="block text-sm font-medium" htmlFor="ticket-description">Описание</label>
         <textarea
           id="ticket-description"
-          className="min-h-36 w-full rounded-(--support-control-radius) border border-control-border bg-canvas px-4 py-3 text-foreground placeholder:text-muted disabled:cursor-not-allowed disabled:bg-panel"
+          placeholder="Расскажите, что случилось"
+          className="w-full rounded-(--support-control-radius) bg-panel px-4 py-3 text-foreground placeholder:text-muted disabled:cursor-not-allowed disabled:bg-panel"
           maxLength={ticketDescriptionMaxLength}
           required
           aria-invalid={Boolean(errors.description)}
@@ -135,7 +133,7 @@ export function CreateTicketForm({ userId }: { userId: string }) {
         >
           <option value="">Без категории</option>
           {categoriesQuery.data?.items.map((category) => (
-            <option key={category.id} value={category.id}>{categoryLabels.get(category.name) ?? category.name}</option>
+            <option key={category.id} value={category.id}>{categoryLabel(category.name)}</option>
           ))}
         </select>
         {categoriesQuery.isPending && <p className="text-sm text-muted" role="status">Загружаем категории…</p>}

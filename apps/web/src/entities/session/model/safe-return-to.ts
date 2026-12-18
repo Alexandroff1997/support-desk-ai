@@ -7,7 +7,8 @@ export function safeReturnTo(value: string | null | undefined): string | null {
     const destination = new URL(value, 'http://support-desk.local');
     const rawPath = value.split(/[?#]/, 1)[0];
     if (destination.origin !== 'http://support-desk.local' || destination.pathname !== rawPath) return null;
-    const isKnownPath = destination.pathname === '/tickets'
+    const isKnownPath = destination.pathname === '/help'
+      || destination.pathname === '/tickets'
       || destination.pathname === '/tickets/new'
       || destination.pathname === '/desk'
       || /^\/tickets\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(destination.pathname);

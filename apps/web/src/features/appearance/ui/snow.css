@@ -4,7 +4,7 @@
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  color: light-dark(rgb(89 125 154 / 65%), rgb(235 245 255 / 80%));
+  color: light-dark(rgb(150 99 228 / 65%), rgb(240 232 255 / 80%));
 }
 
 .snow-layer[hidden] {

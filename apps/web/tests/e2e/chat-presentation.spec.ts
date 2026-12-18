@@ -10,32 +10,34 @@ async function signIn(page: Page, email = 'agent1@example.test') {
   await page.getByLabel('Электронная почта').fill(email);
   await page.getByLabel('Пароль').fill('SupportDeskDemo123!');
   await page.getByRole('button', { name: 'Войти' }).click();
-  await expect(page).toHaveURL(/\/(desk|tickets)$/);
+  await expect(page).toHaveURL(/\/(desk|help)$/);
   await page.goto(`/tickets/${ticketId}`);
 }
 
-test('the ticket card and composer overlay the scrollable chat from opposite sides', async ({ page }) => {
+test('header, history and composer occupy separate measured regions without overlap or blur', async ({ page }) => {
   await signIn(page);
   const history = page.getByRole('region', { name: 'История переписки' });
   const card = page.getByRole('region', { name: 'Детали заявки' });
   const capsule = page.locator('.composer-capsule');
-  const historyBox = (await history.boundingBox())!;
-  const cardBox = (await card.boundingBox())!;
-  const capsuleBox = (await capsule.boundingBox())!;
-  expect(cardBox.y).toBeGreaterThanOrEqual(historyBox.y);
-  expect(cardBox.y + cardBox.height).toBeLessThan(capsuleBox.y);
-  expect(capsuleBox.y + capsuleBox.height).toBeLessThanOrEqual(historyBox.y + historyBox.height);
-  await expect(card).toHaveCSS('backdrop-filter', /blur\(/);
-  const alpha = await card.evaluate((element) => {
-    const context = document.createElement('canvas').getContext('2d')!;
-    context.fillStyle = getComputedStyle(element).backgroundColor;
-    context.fillRect(0, 0, 1, 1);
-    return context.getImageData(0, 0, 1, 1).data[3];
-  });
-  expect(alpha).toBeGreaterThan(0);
-  expect(alpha).toBeLessThan(255);
-  const last = await page.getByRole('article').last().boundingBox();
-  expect(last!.y + last!.height).toBeLessThan(capsuleBox.y);
+  for (const [width, height] of [[320, 568], [390, 844], [768, 784], [1280, 900], [1920, 900]]) {
+    await page.setViewportSize({ width, height });
+    const layout = await page.evaluate(() => {
+      const rect = (selector: string) => {
+        const { top, bottom, left, right, height, width } = document.querySelector(selector)!.getBoundingClientRect();
+        return { top, bottom, left, right, height, width };
+      };
+      return { header: rect('.chat-header-layer'), history: rect('.chat-history'), composer: rect('.chat-composer-layer') };
+    });
+    expect(layout.header.bottom).toBeLessThanOrEqual(layout.history.top + 1);
+    expect(layout.history.bottom).toBeLessThanOrEqual(layout.composer.top + 1);
+    expect(layout.header.height).toBeGreaterThan(0);
+    expect(layout.history.height).toBeGreaterThan(0);
+    expect(layout.composer.height).toBeGreaterThan(0);
+    await expect(card).toHaveCSS('backdrop-filter', 'none');
+    await expect(capsule).toHaveCSS('backdrop-filter', 'none');
+    await expect(history).toBeVisible();
+    await expect(page.getByRole('textbox', { name: 'Сообщение' })).toBeInViewport({ ratio: 1 });
+  }
 });
 
 test('consecutive messages form a compact group and regroup after a failed send is retried', async ({ page }, testInfo) => {
@@ -106,7 +108,7 @@ test('a customer sees their own messages on the outgoing side', async ({ page })
 });
 
 for (const email of ['agent1@example.test', 'customer1@example.test']) {
-  test(`${email} switches between split sides and a wide left column without losing messages or input`, async ({ page }, testInfo) => {
+  test(`${email} keeps both message sides and draft text across viewport changes`, async ({ page }, testInfo) => {
     await signIn(page, email);
     const field = page.getByRole('textbox', { name: 'Сообщение' });
     for (const text of ['Первое сообщение перед расширением', 'Второе сообщение перед расширением']) {
@@ -118,27 +120,23 @@ for (const email of ['agent1@example.test', 'customer1@example.test']) {
     const order = await messages.locator('p').allTextContents();
     await field.fill('Черновик при изменении ширины');
 
-    for (const [width, wide] of [[1280, false], [1920, true], [2560, true], [390, false], [1920, true]] as const) {
+    for (const width of [320, 375, 390, 430, 768, 1024, 1280, 1366, 1440, 1920, 2560] as const) {
       await page.setViewportSize({ width, height: 900 });
       const incoming = page.locator('article[data-direction=incoming] .bubble-text').first();
       const outgoing = page.locator('article[data-direction=outgoing] .bubble-text').first();
       await expect.poll(async () => {
         const left = (await incoming.boundingBox())!.x;
         const right = (await outgoing.boundingBox())!.x;
-        return wide ? Math.abs(left - right) < 1 : right > left + 20;
+        return right > left + 20;
       }).toBe(true);
-      const lastAvatar = messages.last().locator('.bubble-avatar');
-      if (wide) {
-        await expect(lastAvatar).toBeVisible();
-        await expect(messages.nth(3).locator('.bubble-avatar')).toBeHidden();
-      } else {
-        await expect(lastAvatar).toBeHidden();
-      }
+      await expect(page.locator('article[data-direction=incoming]:is([data-group-position=last],[data-group-position=single]) .bubble-avatar').first()).toBeVisible();
+      await expect(page.locator('article[data-direction=outgoing] .bubble-avatar')).toHaveCount(0);
+      await expect(page.locator('article[data-direction=incoming][data-group-position=first] .bubble-avatar')).toHaveCount(0);
       expect(await messages.locator('p').allTextContents()).toEqual(order);
       await expect(field).toHaveValue('Черновик при изменении ширины');
       await expect(field).toBeInViewport({ ratio: 1 });
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      if (width === 2560 || width === 390) {
+      if (width === 1920 || width === 390) {
         await page.screenshot({ path: testInfo.outputPath(`alignment-${width}.png`) });
       }
     }
@@ -150,7 +148,7 @@ for (const email of ['agent1@example.test', 'customer1@example.test']) {
 }
 
 for (const [theme, width] of [['light', 1280], ['dark', 390]] as const) {
-  test(`${theme} glass input blurs actual messages beneath it without intercepting scrolling`, async ({ page }, testInfo) => {
+  test(`${theme} long history stays clear of the header and composer while scrolling`, async ({ page }, testInfo) => {
     await page.emulateMedia({ colorScheme: theme });
     await page.setViewportSize({ width, height: 844 });
     await signIn(page);
@@ -164,34 +162,36 @@ for (const [theme, width] of [['light', 1280], ['dark', 390]] as const) {
     const history = page.getByRole('region', { name: 'История переписки' });
     const field = page.getByRole('textbox', { name: 'Сообщение' });
     const capsule = page.locator('.composer-capsule');
-    const lastBox = (await page.getByRole('article').last().boundingBox())!;
-    expect(lastBox.y + lastBox.height).toBeLessThan((await capsule.boundingBox())!.y);
-
-    const overlapping = await history.evaluate((element) => {
-      const capsule = document.querySelector('.composer-capsule')!;
-      const box = capsule.getBoundingClientRect();
-      const bottom = element.scrollHeight - element.clientHeight;
-      for (let offset = 24; offset < bottom; offset += 24) {
-        element.scrollTop = bottom - offset;
-        if ([...element.querySelectorAll('.bubble-text')].some((message) => {
-          const rect = message.getBoundingClientRect();
-          return rect.top < box.bottom && rect.bottom > box.top && rect.left < box.right && rect.right > box.left;
-        })) return true;
+    const header = page.locator('.chat-header-layer');
+    const composer = page.locator('.chat-composer-layer');
+    await expect(page.getByRole('article').last()).toBeInViewport({ ratio: 1 });
+    await expect(composer).toBeInViewport({ ratio: 1 });
+    const overlap = await history.evaluate((element) => {
+      const area = element.getBoundingClientRect();
+      const last = element.scrollHeight - element.clientHeight;
+      if (last <= 0) throw new Error('Expected scrollable history');
+      for (let offset = 0; offset <= last; offset += 24) {
+        element.scrollTop = offset;
+        for (const y of [area.top - 2, area.bottom + 2]) {
+          if (document.elementFromPoint(area.left + area.width / 2, y)?.closest('.chat-history')) return true;
+        }
       }
       return false;
     });
-    expect(overlapping).toBe(true);
-    const glass = await capsule.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return { filter: style.backdropFilter, alpha: Number.parseFloat(style.backgroundColor.split(',').at(-1)!) };
+    expect(overlap).toBe(false);
+    await expect(header).toHaveCSS('backdrop-filter', 'none');
+    await expect(capsule).toHaveCSS('backdrop-filter', 'none');
+    const ordered = await page.evaluate(() => {
+      const header = document.querySelector('.chat-header-layer')!.getBoundingClientRect();
+      const history = document.querySelector('.chat-history')!.getBoundingClientRect();
+      const composer = document.querySelector('.chat-composer-layer')!.getBoundingClientRect();
+      return header.bottom <= history.top + 1 && history.bottom <= composer.top + 1;
     });
-    expect(glass.filter).toContain('blur(');
-    expect(glass.alpha).toBeGreaterThan(0);
-    expect(glass.alpha).toBeLessThan(1);
+    expect(ordered).toBe(true);
     await field.fill('Ответ во время чтения истории');
     await expect(field).toHaveValue('Ответ во время чтения истории');
     await expect(field).toHaveCSS('outline-style', 'none');
-    await page.screenshot({ path: testInfo.outputPath(`glass-${theme}.png`) });
+    await page.screenshot({ path: testInfo.outputPath(`clear-chat-${theme}.png`) });
   });
 
   test(`${theme} ticket statuses are distinct and readable`, async ({ page }, testInfo) => {
@@ -209,9 +209,13 @@ for (const [theme, width] of [['light', 1280], ['dark', 390]] as const) {
     await expect(statuses).toHaveText(['Открыта', 'В работе', 'Ответ дан', 'Закрыта']);
     const colors = await statuses.evaluateAll((elements) => elements.map((element) => {
       const style = getComputedStyle(element);
-      return { foreground: style.color, background: style.backgroundColor };
+      let background = style.backgroundColor;
+      let parent = element.parentElement;
+      while (parent && getComputedStyle(parent).backgroundColor === 'rgba(0, 0, 0, 0)') parent = parent.parentElement;
+      if (parent) background = getComputedStyle(parent).backgroundColor;
+      return { foreground: style.color, background };
     }));
-    expect(new Set(colors.map((color) => color.background)).size).toBe(4);
+    expect(new Set(colors.map((color) => color.foreground)).size).toBe(4);
     for (const color of colors) {
       const luminance = (rgb: string) => {
         const [r, g, b] = rgb.match(/\d+/g)!.map(Number).map((channel) => {

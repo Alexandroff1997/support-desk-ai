@@ -12,4 +12,5 @@ playwright-report/
 .local_data
 /docs/*
 !/docs/screenshots/
+/design-concepts/
 /plan-prod.md

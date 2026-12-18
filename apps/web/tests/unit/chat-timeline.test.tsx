@@ -63,7 +63,7 @@ it('keeps pending and failed messages in the group and retries the exact failed 
   render(<ChatTimeline currentUserId={customerId} messages={[customerMessage(1), pending, failed]} onRetry={retry} />);
   const articles = screen.getAllByRole('article');
   expect(articles.map((article) => article.dataset.groupPosition)).toEqual(['first', 'middle', 'last']);
-  expect(within(articles[0]).getByLabelText('Отправлено')).toBeInTheDocument();
+  expect(within(articles[0]).getByRole('img', { name: 'Отправлено' })).toBeInTheDocument();
   expect(within(articles[1]).getByText('Отправляется…')).toBeInTheDocument();
   expect(within(articles[2]).getByText('Не удалось отправить')).toBeInTheDocument();
   within(articles[2]).getByRole('button', { name: 'Повторить' }).click();

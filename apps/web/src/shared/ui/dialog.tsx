@@ -66,7 +66,7 @@ export function Dialog({ title, triggerLabel, triggerClassName, children, disabl
         aria-describedby={confirm ? descriptionId : undefined}
         onClose={restoreFocus}
         onKeyDown={containTabFocus}
-        className="app-panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-5 text-foreground shadow-xl sm:p-6"
+        className="app-panel m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto p-5 text-foreground sm:p-6"
       >
         <h2 id={titleId} className="text-xl font-semibold">{title}</h2>
         <div id={descriptionId} className="mt-4">{children}</div>

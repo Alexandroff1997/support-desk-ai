@@ -1,0 +1,75 @@
+.app-header {
+  flex: none;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  background: var(--support-surface);
+}
+.app-skip:not(:focus) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.app-skip:focus { position: fixed; top: 10px; left: 10px; z-index: 20; padding: 12px; background: var(--support-surface); color: var(--support-link); }
+.header-inner, .app-brand, .header-inner nav, .header-inner nav a,
+.profile-heading, .appearance-controls > div { display: flex; align-items: center; }
+.header-inner { width: min(1160px, 93%); margin: auto; height: var(--support-header-height); gap: 20px; }
+.app-header[data-work=true] .header-inner { width: min(1280px, 94%); height: min(72px, var(--support-header-height)); }
+.app-brand { width: fit-content; min-height: 44px; gap: 8px; font-size: 26px; font-weight: 800; letter-spacing: -1.35px; }
+.app-brand svg, .bubble--bot .bubble-avatar { color: white; background: #7138d6; border-radius: 25%; }
+.app-brand svg { width: 38px; height: 38px; padding: 5px; }
+.header-inner nav { height: 100%; gap: 28px; padding-left: 22px; }
+.header-inner nav a { height: 100%; color: var(--support-muted); font-weight: 540; font-size: var(--support-body); }
+.header-inner nav a[aria-current]:not([aria-current=false]) {
+  color: var(--support-foreground);
+  font-weight: 620;
+  box-shadow: inset 0 -2px var(--support-action);
+}
+.header-inner nav a:hover { color: var(--support-link); }
+.appearance-button, .profile-trigger {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  color: var(--support-foreground);
+  background: var(--support-surface);
+}
+.appearance-button svg, .profile-trigger svg { width: 22px; height: 22px; }
+.header-inner > .theme-toggle { margin-left: auto; margin-right: -8px; }
+.theme-toggle[aria-pressed=true] .theme-toggle__moon,
+.theme-toggle[aria-pressed=false] .theme-toggle__sun { display: none; }
+.appearance-button:hover { color: var(--support-link); background: var(--support-panel); }
+.profile-trigger {
+  background: var(--support-selection);
+  color: var(--support-link);
+  font-size: var(--support-label);
+  font-weight: 620;
+  width: 38px;
+  height: 38px;
+  position: relative;
+}
+.profile-trigger::before { content: ''; position: absolute; inset: -3px; }
+.profile-trigger:hover { outline: 2px solid var(--support-link); }
+.profile { width: min(480px, 92%); padding: clamp(18px, 5vw, 28px); }
+.profile-heading, .appearance-controls > div { justify-content: space-between; gap: 8px; }
+.profile-heading h2 { font-size: clamp(21px, 4vw, 26px); }
+.profile-heading button { background: var(--support-panel); flex: none; }
+.profile > p { margin: 4px 0 16px; font-size: var(--support-body); }
+.appearance-controls > div { min-height: 64px; font-size: var(--support-body); border-bottom: 1px solid var(--support-border); }
+.appearance-controls .theme-options { display: flex; padding: 4px; background: var(--support-panel); border-radius: 13px; }
+.theme-options button { background: transparent; color: var(--support-muted); border-radius: 10px; width: 40px; height: 40px; }
+.theme-options button[aria-pressed=true] { background: var(--support-surface); color: var(--support-foreground); box-shadow: 0 1px 5px #23133814; }
+.snow-toggle[aria-pressed=true] { background: var(--support-selection); color: var(--support-link); }
+.profile .app-action { margin-top: 16px; color: var(--support-error); }
+@media (max-width: 760px) {
+  .app-header .header-inner, .app-header[data-work=true] .header-inner { width: 100%; padding-inline: 16px; gap: 10px; }
+  .app-brand { font-size: 22px; gap: 5px; }
+  .app-brand svg { width: 32px; height: 32px; padding: 4px; }
+  .header-inner nav { padding: 0; gap: 10px; }
+  .header-inner nav a { font-size: 14px; }
+  .header-inner nav a[href='/help'], .header-inner nav a[href='/desk'] { display: none; }
+  .header-inner > .theme-toggle { margin-right: 0; }
+  .profile-trigger { width: 34px; height: 34px; font-size: 13px; }
+}
+@media (max-width: 370px) {
+  .app-header .header-inner, .app-header[data-work=true] .header-inner { padding-inline: 10px; gap: 6px; }
+  .app-brand { font-size: 20px; }
+}
+@media (max-height: 500px) {
+  body:has(.ticket-workspace) .header-inner { height: 46px; }
+}

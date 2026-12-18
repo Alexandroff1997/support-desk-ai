@@ -28,7 +28,7 @@ function observeSocket(page: Page, webOrigin: string) {
 }
 
 async function createTicket(page: Page, subject: string) {
-  await page.getByRole('link', { name: 'Новая заявка' }).click();
+  await page.getByRole('link', { name: 'Написать в поддержку' }).click();
   await expect(page).toHaveURL(/\/tickets\/new$/);
   await page.getByRole('textbox', { name: 'Тема', exact: true }).fill(subject);
   await page.getByLabel('Описание').fill('Проверка синхронизации истории переписки.');
@@ -58,7 +58,7 @@ test('delivers online messages over the socket and catches up after the customer
   await signIn(agentPage, 'agent1@example.test');
 
   try {
-    await expect(customer.page).toHaveURL(/\/tickets$/);
+    await expect(customer.page).toHaveURL(/\/help$/);
     await expect(agentPage).toHaveURL(/\/desk$/);
 
     const subject = `FE05 history ${Date.now()}`;
@@ -114,7 +114,7 @@ test('delivers online messages over the socket and catches up after the customer
 test('loads older history on mobile while keeping the first visible message anchored', async ({ page, baseURL }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await signIn(page, 'customer2@example.test');
-  await expect(page).toHaveURL(/\/tickets$/);
+  await expect(page).toHaveURL(/\/help$/);
 
   const ticketId = await createTicket(page, `FE05 mobile history ${Date.now()}`);
   const prefix = `history page ${Date.now()}`;
@@ -147,8 +147,9 @@ test('loads older history on mobile while keeping the first visible message anch
   const composer = page.getByRole('textbox', { name: 'Сообщение' });
   await composer.fill('Текст остаётся при смене темы');
   await page.getByRole('button', { name: 'Открыть меню' }).click();
-  await setTheme(page, 'dark');
+  await expect(page.getByRole('dialog', { name: 'Меню' })).toBeVisible();
   await page.keyboard.press('Escape');
+  await setTheme(page, 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(composer).toHaveValue('Текст остаётся при смене темы');
   await expect(oldestVisible).toHaveCount(1);
